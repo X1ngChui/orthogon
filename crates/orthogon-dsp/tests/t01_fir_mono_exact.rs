@@ -48,7 +48,7 @@ fn row01_fir_mono_exact() {
         "relative",
     );
     let n = 72_000;
-    let simd = Kernels::preferred();
+    let simd = Kernels::detect();
     for (fname, focus) in focus_cases().into_iter().take(3) {
         let set = kernel_set(FS, 20.0, FirTolerance::Db0p1, focus);
         let d_tot = set.latency();

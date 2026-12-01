@@ -1,71 +1,30 @@
-//! Scalar reference implementations. Plain `f64` arithmetic with no FMA contraction (Rust never
-//! contracts), so results are deterministic across machines.
+//! Plain scalar versions of the SIMD kernels: the correctness reference for the tests.
+//! Ordinary `f64` arithmetic (Rust never contracts to FMA), deterministic on every machine.
 
-use std::slice;
-
-/// Scalar reference for [`super::CmacFn`].
-///
-/// # Safety
-/// All pointers must be valid for `n` elements; `acc_*` must not alias the inputs.
-pub unsafe fn cmac(
-    n: usize,
-    acc_re: *mut f64,
-    acc_im: *mut f64,
-    x_re: *const f64,
-    x_im: *const f64,
-    h_re: *const f64,
-    h_im: *const f64,
-) {
-    // SAFETY: guaranteed by the caller.
-    let (ar, ai, xr, xi, hr, hi) = unsafe {
-        (
-            slice::from_raw_parts_mut(acc_re, n),
-            slice::from_raw_parts_mut(acc_im, n),
-            slice::from_raw_parts(x_re, n),
-            slice::from_raw_parts(x_im, n),
-            slice::from_raw_parts(h_re, n),
-            slice::from_raw_parts(h_im, n),
-        )
-    };
-    for i in 0..n {
-        ar[i] += xr[i] * hr[i] - xi[i] * hi[i];
-        ai[i] += xr[i] * hi[i] + xi[i] * hr[i];
+/// `acc += x · h` over split complex slices.
+pub fn cmac(acc_re: &mut [f64], acc_im: &mut [f64], x_re: &[f64], x_im: &[f64], h_re: &[f64], h_im: &[f64]) {
+    for i in 0..acc_re.len() {
+        acc_re[i] += x_re[i] * h_re[i] - x_im[i] * h_im[i];
+        acc_im[i] += x_re[i] * h_im[i] + x_im[i] * h_re[i];
     }
 }
 
-/// Scalar reference for [`super::Cmac2Fn`].
-///
-/// # Safety
-/// All pointers must be valid for `n` elements; `acc_*` must not alias the inputs.
-pub unsafe fn cmac2(
-    n: usize,
-    acc_re: *mut f64,
-    acc_im: *mut f64,
-    x1_re: *const f64,
-    x1_im: *const f64,
-    x2_re: *const f64,
-    x2_im: *const f64,
+/// `acc += (x1 + sign·x2) · h` over split complex slices.
+pub fn cmac2(
+    acc_re: &mut [f64],
+    acc_im: &mut [f64],
+    x1_re: &[f64],
+    x1_im: &[f64],
+    x2_re: &[f64],
+    x2_im: &[f64],
     sign: f64,
-    h_re: *const f64,
-    h_im: *const f64,
+    h_re: &[f64],
+    h_im: &[f64],
 ) {
-    // SAFETY: guaranteed by the caller.
-    let (ar, ai, ar1, ai1, ar2, ai2, hr, hi) = unsafe {
-        (
-            slice::from_raw_parts_mut(acc_re, n),
-            slice::from_raw_parts_mut(acc_im, n),
-            slice::from_raw_parts(x1_re, n),
-            slice::from_raw_parts(x1_im, n),
-            slice::from_raw_parts(x2_re, n),
-            slice::from_raw_parts(x2_im, n),
-            slice::from_raw_parts(h_re, n),
-            slice::from_raw_parts(h_im, n),
-        )
-    };
-    for i in 0..n {
-        let xr = ar1[i] + sign * ar2[i];
-        let xi = ai1[i] + sign * ai2[i];
-        ar[i] += xr * hr[i] - xi * hi[i];
-        ai[i] += xr * hi[i] + xi * hr[i];
+    for i in 0..acc_re.len() {
+        let xr = x1_re[i] + sign * x2_re[i];
+        let xi = x1_im[i] + sign * x2_im[i];
+        acc_re[i] += xr * h_re[i] - xi * h_im[i];
+        acc_im[i] += xr * h_im[i] + xi * h_re[i];
     }
 }

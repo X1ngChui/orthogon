@@ -36,7 +36,7 @@ fn measure(set: &FirKernelSet, f0: f64, theta: f64, lambda: f64, sigma: f64) -> 
     let n = skip + FS as usize;
     let x = sine(n, FS, f0, AMP, 0.1);
     let g = Trajectories::constant(n, theta, lambda, 0.0, sigma, 0.0);
-    let (l, r) = run_engine(Box::new(set.clone()), Kernels::preferred(), Source::Mid, Monitor::Stereo, &x, &x, &g);
+    let (l, r) = run_engine(Box::new(set.clone()), Kernels::detect(), Source::Mid, Monitor::Stereo, &x, &x, &g);
     let m: Vec<f64> = l.iter().zip(&r).map(|(a, b)| 0.5 * (a + b)).collect();
     let (al, ar, am) = (
         sine_amplitude(&l[skip..], FS, f0),

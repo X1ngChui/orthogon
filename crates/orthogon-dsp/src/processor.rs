@@ -39,7 +39,7 @@ impl ProcessorConfig {
             sample_rate,
             block_size: crate::params::DEFAULT_BLOCK_SIZE,
             max_kernel_len: crate::max_fir_length(sample_rate),
-            simd: Kernels::preferred(),
+            simd: Kernels::detect(),
         }
     }
 }

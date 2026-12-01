@@ -26,7 +26,7 @@ fn row03_fir_correlation() {
         "|r − cos θ| ≤ 0.005",
         "abs",
     );
-    let simd = Kernels::preferred();
+    let simd = Kernels::detect();
     let set = kernel_set(FS, 20.0, FirTolerance::Db0p1, FocusSpec::OFF);
     let skip = set.latency() + set.hilbert.n;
     let n = 10 * FS as usize + skip;

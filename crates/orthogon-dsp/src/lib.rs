@@ -8,7 +8,7 @@
 //!
 //! * [`design`] – filter design (Kaiser windows, Hilbert FIR, focus profile and kernels);
 //! * [`fir`] – the linear-phase engine (partitioned convolution);
-//! * [`simd`] – hand-written SIMD kernels with runtime dispatch;
+//! * [`simd`] – portable SIMD kernels (`fearless_simd`, runtime dispatch by the library);
 //! * [`processor`] – smoothing, gains, source/monitor selection, crossfades;
 //! * [`law`], [`readout`] – the widening law and the closed-form read-outs.
 

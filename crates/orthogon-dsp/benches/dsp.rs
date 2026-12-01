@@ -1,15 +1,16 @@
 //! Benchmarks of the hot paths.
 //!
-//! * `cmac/<isa>/<P>` – one kernel's frequency-domain multiply-accumulate over `P` partitions
-//!   (one block's worth of work), per instruction set.
-//! * `fir/<config>/<isa>` – the complete processor on 4096 stereo frames.
+//! * `cmac/<variant>/<P>` – one kernel's frequency-domain multiply-accumulate over `P`
+//!   partitions (one block's worth of work): the scalar reference, the level detected by
+//!   `fearless_simd`, and the baseline level (SSE2 on x86-64).
+//! * `fir/<config>` – the complete processor on 4096 stereo frames, detected level.
 //!
 //! CPU load of a configuration = (time per frame) × fs. `orthogon-tools bench-report` turns
 //! criterion's estimates into the table of the design document.
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use orthogon_dsp::design::{FirTolerance, FocusSlope, FocusSpec};
-use orthogon_dsp::simd::{Isa, Kernels, padded};
+use orthogon_dsp::simd::{Kernels, padded, scalar};
 use orthogon_dsp::{
     AutoParams, FirDesignSpec, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source,
 };
@@ -39,14 +40,17 @@ fn bench_cmac(c: &mut Criterion) {
         let h_re = noise(n * parts, 3);
         let h_im = noise(n * parts, 4);
         g.throughput(Throughput::Elements((n * parts) as u64));
-        for isa in Isa::ALL {
-            let Some(k) = Kernels::new(isa) else { continue };
+        for (label, k) in [("scalar", None), ("detected", Some(Kernels::detect())), ("baseline", Some(Kernels::baseline()))] {
             let (mut ar, mut ai) = (vec![0.0; n], vec![0.0; n]);
-            g.bench_function(BenchmarkId::new(format!("{isa:?}"), parts), |b| {
+            g.bench_function(BenchmarkId::new(label, parts), |b| {
                 b.iter(|| {
                     for p in 0..parts {
                         let r = p * n..(p + 1) * n;
-                        k.cmac(&mut ar, &mut ai, &x_re[r.clone()], &x_im[r.clone()], &h_re[r.clone()], &h_im[r]);
+                        let (xr, xi, hr, hi) = (&x_re[r.clone()], &x_im[r.clone()], &h_re[r.clone()], &h_im[r]);
+                        match k {
+                            Some(k) => k.cmac(&mut ar, &mut ai, xr, xi, hr, hi),
+                            None => scalar::cmac(&mut ar, &mut ai, xr, xi, hr, hi),
+                        }
                     }
                     black_box(&ar);
                 })
@@ -89,22 +93,18 @@ fn bench_fir(c: &mut Criterion) {
         });
         let l: Vec<f64> = noise(FRAMES, 7);
         let r: Vec<f64> = if stereo { noise(FRAMES, 8) } else { l.clone() };
-        for isa in [Isa::Scalar, Isa::Sse2, Isa::Avx2Fma, Isa::Avx512] {
-            let Some(k) = Kernels::new(isa) else { continue };
-            let cfg = ProcessorConfig { simd: k, ..ProcessorConfig::new(fs) };
-            let mut p = Processor::new(cfg, Box::new(set.clone()), params, Source::Mid, Monitor::Stereo);
-            let (mut ol, mut or) = (vec![0.0; FRAMES], vec![0.0; FRAMES]);
-            // Warm up past the start-up so every partition holds data.
-            for _ in 0..(set.hilbert.n / FRAMES + 2) {
-                p.process(&l, &r, &mut ol, &mut or);
-            }
-            g.bench_function(BenchmarkId::new(name, format!("{isa:?}")), |b| {
-                b.iter(|| {
-                    p.process(black_box(&l), black_box(&r), &mut ol, &mut or);
-                    black_box(&ol);
-                })
-            });
+        let mut p = Processor::new(ProcessorConfig::new(fs), Box::new(set.clone()), params, Source::Mid, Monitor::Stereo);
+        let (mut ol, mut or) = (vec![0.0; FRAMES], vec![0.0; FRAMES]);
+        // Warm up past the start-up so every partition holds data.
+        for _ in 0..(set.hilbert.n / FRAMES + 2) {
+            p.process(&l, &r, &mut ol, &mut or);
         }
+        g.bench_function(name, |b| {
+            b.iter(|| {
+                p.process(black_box(&l), black_box(&r), &mut ol, &mut or);
+                black_box(&ol);
+            })
+        });
     }
     g.finish();
 }

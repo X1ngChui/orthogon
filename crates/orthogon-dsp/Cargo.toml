@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 realfft.workspace = true
+fearless_simd.workspace = true
 
 [dev-dependencies]
 rand_xoshiro.workspace = true

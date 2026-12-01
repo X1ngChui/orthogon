@@ -26,7 +26,7 @@ fn row02_fir_ild() {
         "max_ω |ILD(ω)| ≤ 1e-4 dB",
         "dB",
     );
-    let simd = Kernels::preferred();
+    let simd = Kernels::detect();
     for tol in [FirTolerance::Db0p1, FirTolerance::Db0p01] {
         for (fname, focus) in focus_cases() {
             let set = kernel_set(FS, 20.0, tol, focus);
