@@ -29,3 +29,12 @@ The plug-in has no editor yet (M4); FL Studio shows its generic parameter view.
 | 10 | Export to WAV with a bass note ending at the very end of the song. | The note's end is not cut off. |
 
 Please report the FL Studio version and, for any failed check, what you heard or saw.
+
+## Zero-latency engine (added in M3)
+
+| # | Action | Expected |
+|---|---|---|
+| 11 | Set *Engine* to *Zero latency* while playing. | After about half a second a short fade (~40 ms); FL Studio's delay compensation for the track drops to 0. |
+| 12 | With *Zero latency*, change *Focus* or *Accuracy edge (zero latency)* while playing. | The change takes effect after 0.2–1 s with a smooth 20 ms crossfade, no clicks. |
+| 13 | Insert a second Orthogon on a kick track with *Monitor = Reference* (same engine settings), and fold the master to mono. | Kick and sub keep their phase relation: the mono low end is as full as with both plug-ins removed from the chain. |
+| 14 | Repeat checks 1, 5, 6, 7 and 9 with *Zero latency*. | Same results. |

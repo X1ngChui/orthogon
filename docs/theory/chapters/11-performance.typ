@@ -13,12 +13,13 @@ figure is a bookkeeping convention, not a separable cost.
 
 #figure(
   table(
-    columns: 4,
-    align: (left, right, right, right),
+    columns: 5,
+    align: (left, left, right, right, right),
     table.hline(),
-    [Configuration], [ns / frame], [% of one core], [% per channel],
+    [Engine], [Configuration], [ns / frame], [% of one core], [% per channel],
     table.hline(stroke: 0.5pt),
     ..bench.rows.map(r => (
+      r.at("engine", default: "linear phase"),
       r.label,
       str(calc.round(r.ns_per_frame, digits: 1)),
       str(calc.round(r.cpu_percent, digits: 3)),
@@ -26,7 +27,7 @@ figure is a bookkeeping convention, not a separable cost.
     )).flatten(),
     table.hline(),
   ),
-  caption: [Linear-phase engine, one stereo instance. Generated #bench.date from commit
+  caption: [One stereo instance of each engine. Generated #bench.date from commit
   #raw(bench.commit); SIMD level detected by `fearless_simd`: #bench.simd_level. Reference machine:
   AMD Ryzen 9 9950X3D, Windows 11.],
 ) <tab:bench>
@@ -36,3 +37,8 @@ the parameter ranges (192 kHz, $f_e = 5$ Hz, $delta = 0.01$ dB: a 139 k-tap kern
 kernel active is dominated by the frequency-domain multiply-accumulate over 544 uniform
 partitions. Non-uniform partitioning would reduce it several-fold; following the project's
 preference for simple code, it is not used unless the measured cost becomes a problem in practice.
+
+The zero-latency engine's cost is the recursive sections: $n$ pair sections and nine profile
+sections, each on four lanes, independent of the sample rate per sample. The linear-phase
+engine's input transforms keep running alongside it (two FFTs per block), so a switch back is
+immediate.

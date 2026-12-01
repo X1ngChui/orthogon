@@ -28,7 +28,7 @@ returns $g_M = 1$ exactly, which the exact mono fold-down relies on.
 
 == Structural changes
 
-A new kernel set, source or monitor mode is applied as a _fade_:
+A new design (kernel set or coefficient set), source or monitor mode is applied as a _fade_:
 
 - *Equal latency* (e.g. a new focus band, a source or monitor change): a 20 ms equal-gain
   crossfade between the outputs of the old and the new configuration. Both read the same input
@@ -36,6 +36,11 @@ A new kernel set, source or monitor mode is applied as a _fade_:
   mono fold-down for $lambda = 0$, so the crossfade is mono-transparent.
 - *Different latency* (engine switch, or a new FIR accuracy edge or tolerance): fade out over
   20 ms, swap and report the new latency, fade in over 20 ms.
+
+A new zero-latency coefficient set starts with its filters at rest; it first runs alongside the
+active configuration for its warm-up time and is then faded in (@sec:iir-impl). The
+linear-phase engine's history is kept current while the zero-latency engine runs, so a new FIR
+design is valid at once.
 
 #decision[An equal-gain crossfade between outputs that are $Delta D$ samples apart would sound
 like a 20 ms echo, so latency changes use fade-out / swap / fade-in. The latency reported to the
@@ -73,7 +78,7 @@ bit-identical output for host block size 1, random sizes, and blocks of up to $2
 
 === Kernel designer
 
-A worker thread designs kernel sets when a structural parameter changes. The audio thread and the
+A worker thread designs kernel sets and coefficient sets when a structural parameter changes. The audio thread and the
 worker communicate only through wait-free single-producer single-consumer queues (`rtrb`): design
 requests go one way, finished kernel sets the other, and retired kernel sets go back to be
 dropped on the worker. The audio thread wakes the worker with `Thread::unpark`, which neither
@@ -83,8 +88,10 @@ configuration and with the right latency.
 
 === Latency and tail
 
-The reported latency is $D + B$ of the kernel set producing the output; it changes at the silent
-midpoint of a fade-out/fade-in. The reported tail is
+The reported latency is $D + B$ of the kernel set producing the output, or 0 for the zero-latency
+engine; it changes at the silent midpoint of a fade-out/fade-in. The zero-latency engine reports
+the 120 dB decay time of its slowest pole as its tail (@sec:iir-impl). The linear-phase engine
+reports
 
 $ T = (P + 2) B, quad P = ceil(N\/B), $
 
@@ -115,7 +122,8 @@ call's position is a later sub-block of the same host buffer.]
 Bypass is latency-compensated: it crossfades over 20 ms to the reference path with the output
 gain ramped to 0 dB. In the linear-phase engine the reference path is the delay $z^(-(D+B))$, so
 the bypassed output is the input, delayed by exactly the reported latency, and the latency never
-changes. The bypass parameter is flagged as the host's bypass control.
+changes. In the zero-latency engine it is the all-pass $U P$, as in reference mode, which keeps a
+bypassed track phase-aligned with companion tracks in reference mode. The bypass parameter is flagged as the host's bypass control.
 
 === Saved state and parameter IDs
 

@@ -288,7 +288,7 @@ fn row11_iir_robustness() {
          between zero-latency and linear-phase designs (engine switches, warm-ups cut short by \
          newer designs), sources and monitors; allocation events counted on the processing calls",
         "no NaN/Inf, no subnormal output, 0 allocation events; after the reported tail the output          is at most 1e-6 of full scale (−120 dB) and the last second of silence is exactly zero",
-        "count",
+        "count / relative",
     );
     let lr4 = FocusSpec {
         low_hz: Some(30.0),

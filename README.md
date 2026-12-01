@@ -8,7 +8,7 @@ cancellation when the mix is folded to mono. Target: VST3 on Windows.
 
 | Path | Contents |
 |---|---|
-| `crates/orthogon-dsp` | DSP core (no plug-in or GUI dependencies), unit and verification tests, benchmarks |
+| `crates/orthogon-dsp` | DSP core with the linear-phase (FIR) and zero-latency (IIR) engines; no plug-in or GUI dependencies; unit and verification tests, benchmarks |
 | `crates/orthogon-plugin` | VST3 plug-in (nice-plug): parameters, engine, saved state; end-to-end tests through an in-process test host (CLAP entry point in test builds only) |
 | `tools/orthogon-tools` | FIR length calibration, figure data, verification and benchmark reports, plug-in bundles |
 | `tools/vectors` | Generator for reference test vectors |

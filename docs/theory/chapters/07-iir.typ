@@ -2,9 +2,10 @@
 
 = The zero-latency engine <ch:iir>
 
-#decision[This chapter specifies the engine implemented in milestone M3. Its theory is complete
-here; implementation details, measured figures and verification results are added when M3
-lands, and the chapter is kept in sync with the code from then on.]
+The zero-latency engine trades the linear-phase engine's exactness for zero latency: its
+quadrature error is bounded by $epsilon$ (0.1° with the automatic order) instead of zero, and its
+mono fold-down is a dispersive all-pass instead of a delay. Its theory comes first; its
+implementation and the measured figures close the chapter (@sec:iir-impl).
 
 == Polyphase all-pass quadrature pair
 
@@ -105,6 +106,10 @@ At $epsilon = 0.1 degree$ the bound is $0.0152$ dB; each channel is within $0.00
 
 The engine has no latency, but its reference path $U$ is a dispersive all-pass: at 48 kHz,
 $f_e = 10$ Hz, $n = 12$ its group delay is 15.1 ms at 20 Hz, 10.8 ms at 30 Hz and 3.7 ms at 100 Hz.
+The complete mid path also contains the infrasonic guard's all-pass (and the focus all-passes):
+with the automatic order ($n = 13$) it delays 20 Hz by 29.6 ms, 30 Hz by 17.2 ms and 100 Hz by
+4.4 ms with the focus band off, and by 49.6, 34.0 and 7.9 ms with a 30–250 Hz band
+(@fig:iir b). Companion tracks in reference mode receive exactly the same all-pass.
 
 #proposition(title: [No free lunch])[
 Let $U$, $V$ be stable real-coefficient rational filters that do not vanish on $[0, omega_e]$. If
@@ -191,11 +196,73 @@ specification's $(cal(P)_"ref" x, cal(P)_"ref" x)$. No rotation or widening is a
 
 *Precision.* The largest coefficient satisfies $1 - c_max = 8.5 times 10^(-4)$ (48 kHz,
 $f_e = 10$ Hz), poles at radius $approx 0.99957$, closer still at higher sample rates. State
-variables are `f64`; single-precision coefficients would raise $epsilon$ only from $0.1052 degree$
-to $0.1058 degree$, but coefficients are kept in `f64` too. Decaying recursions are protected
-against denormals by an alternating $plus.minus 10^(-30)$ dither inside the sections (host-independent),
-in addition to flush-to-zero in the plug-in wrapper.
+variables and coefficients are `f64`; single-precision coefficients would raise $epsilon$ only
+from $0.1052 degree$ to $0.1058 degree$. Decaying recursions are kept out of the subnormal range
+by an alternating $plus.minus 10^(-30)$ dither added to every section's output, independently of the
+host's floating-point mode.
 
-*Vectorisation.* The recursion cannot be vectorised in time; the independent chains ($U$ and $V$,
-on $M_0$ and $Q x$, and the two channels in reference mode) are processed side by side in SIMD
-lanes, written once against `fearless_simd` with a scalar reference.
+== Implementation <sec:iir-impl>
+
+*Signal flow.* All filters are LTI, so the time-varying gains act on their outputs, exactly as in
+the linear-phase engine:
+$ M &= c (U P x + (g_M - 1) U Q x) + s (V P x + (g_M - 1) V Q x),   S &= sigma g_S (c V Q x - s U Q x) + kappa (c U P S_"in" + s V P S_"in"), $
+with $c = cos phi_0$, $s = sin phi_0$, $P = cal(P)_L cal(P)_H cal(P)_"guard"$ and $Q = tilde(W) P$.
+The engine filters the input mid and side through $P$ and $Q$ (four lanes), then each lane
+through $U$ and through $V$: eight signals, from which every source (mid, left $=$ mid $+$ side,
+right $=$ mid $-$ side), the reference monitor $(U P L_"in", U P R_"in")$ and the other monitor
+modes follow by linearity. A change of source, monitor or gains therefore never restarts a
+filter.
+
+*Sections.* The quadrature pair is a cascade of the sections
+$y[n] = c (x[n] + y[n-2]) - x[n-2]$ ($ceil(n\/2)$ in $U$, $floor(n\/2)$ and a $z^(-1)$ in $V$). The
+profile is a cascade of six biquads in transposed direct form II — two per Linkwitz–Riley
+edge and two for the guard, identities where an edge is off — and the all-pass $P$ of three. The
+products are never expanded (the original specification measured all-pass errors of $10^(-5)$
+for expanded fourth-order forms). The sign $s_p$ and the normalisation $1\/W_max$ are folded into
+the first section of $Q$.
+
+#decision[The low-pass numerators are taken from the rounded denominator,
+$b_0 = (1 + a_1 + a_2)\/4$ (first order $(1 + a_1)\/2$), so the DC gain is exactly 1. At low
+$f_c\/f_s$, $1 + a_1 + a_2 approx 4 tan^2(pi f_c\/f_s)$ is tiny, and the textbook $b_0$ leaves a
+DC-gain error of order $epsilon_"mach" (f_s\/f_c)^2$, which breaks $"LP" + "HP" = cal(P)$ by as
+much.]
+
+*Vectorisation.* The recursions cannot be vectorised in time. The four lanes of each stage —
+$P$ and $Q$ on mid and side, then the same four signals through $U$, then through $V$ — run side by
+side in an `f64x4` of `fearless_simd`, which dispatches to the best instruction set at run time.
+Each section processes a whole chunk before the next, so its state stays in registers. A plain
+scalar version is the test reference.
+
+*Coefficients.* @prop:iir-ripple is evaluated in `f64` with the arithmetic–geometric mean and
+the theta series as described above; the coefficients agree with the original specification's
+reference (scipy's elliptic integrals) to $4 times 10^(-14)$ (row 5 of the verification). The
+automatic order is the least $n$ with $epsilon <= 0.1 degree$.
+
+*Tail.* The reported tail is the time for the slowest pole of any section (radius $r$) to decay by
+120 dB, $ln 10^(-6) \/ ln r$ samples: 0.73 s at 48 kHz, $f_e = 10$ Hz. The measured output after it
+is at most $1.3 times 10^(-7)$ of the input peak (row 13).
+
+*Output.* Output samples below $10^(-20)$ (−400 dBFS) are set to zero, so the dither never
+reaches the host, where it could appear as subnormal `f32` values, and silence gives exactly zero
+output once the response has decayed.
+
+#decision[A new coefficient set (accuracy edge, order or focus band) starts with its filters at
+rest. Crossfading to it at once would mix in the response to the missing input history, which
+is comparable to the signal for hundreds of milliseconds at low frequencies. The new set
+therefore first runs alongside the active one until its slowest pole has decayed by 80 dB, and is
+then crossfaded in over 20 ms; a newer design arriving meanwhile replaces it. At 48 kHz the
+warm-up lasts 0.23–0.96 s, depending on $f_e$, $n$ and the focus band. Against ideal fades between two
+processors that ran with the old and the new design from the start, the measured residual is at
+most $9.1 times 10^(-6)$ of the input peak (−101 dB; row 16 of the verification). Switching from
+the linear-phase engine warms the new set up in the same way and then fades out and in (the
+latency changes); switching back is immediate, because the linear-phase history is kept current
+while the zero-latency engine runs.]
+
+#figure(
+  image("../figures/iir.svg", width: 100%),
+  caption: [Zero-latency engine at 48 kHz, $f_e = 10$ Hz, automatic order. (a) Quadrature error:
+  equiripple within $plus.minus epsilon$ on $[f_e, f_s\/2 - f_e]$. (b) Group delay of the mid path
+  (pair, guard and focus all-passes). (c) Level difference at $theta = 90 degree$: a Butterworth
+  band-pass on the side path only versus the Linkwitz–Riley focus with the matching all-pass in the
+  mid path (@thm:lr-focus).],
+) <fig:iir>

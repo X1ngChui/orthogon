@@ -42,8 +42,8 @@ not meet one is reported as failing, never loosened.
     [11. Robustness], [60 s silence after a burst; NaN/Inf injection; structural changes under load], [no NaN/Inf, no subnormals, no allocation],
     table.hline(),
   ),
-  caption: [Test matrix. Rows 5–8 and the IIR parts of rows 3, 4, 9, 10 and 11 are implemented
-  with the zero-latency engine (milestone M3).],
+  caption: [Test matrix. Rows 1 and 2 concern the linear-phase engine, rows 5–8 the zero-latency
+  engine; rows 3, 4, 9, 10 and 11 run on both.],
 ) <tab:tests>
 
 
@@ -73,9 +73,10 @@ change on a separate audio thread.
     [Row / property], [Test], [Pass criterion],
     table.hline(stroke: 0.5pt),
     [12. Host block sizes], [same input and events at the same samples; host block size 1, random sizes, odd sizes, blocks up to $2^20$ samples; DSP core (f64 and f32 paths, with kernel, source, monitor and latency changes and a reset) and the plug-in (sample-accurate automation and bypass)], [bit-identical to one call per segment],
-    [13. Tail and latency], [noise burst, then silence; all sources, monitors, 44.1–192 kHz, with a latency change; reported latency and tail through the test host], [output exactly 0 after the tail; reported $= D + B$ and $(P + 2) B$],
+    [13. Tail and latency], [noise burst, then silence; all sources, monitors, 44.1–192 kHz, with a latency change; reported latency and tail through the test host], [linear phase: output exactly 0 after the tail, reported $= D + B$ and $(P + 2) B$; zero latency: output $<= 10^(-6)$ of the input peak after the tail, reported latency 0],
     [14. Reset], [reset during ramps and fades; plug-in: host reset, playback start, stop, jump, loop wrap, continuous playback], [no earlier audio after a reset; same output as a new instance; audio continues across loop wraps],
     [15. Saved state], [golden version-1 state; state without version; state from a newer version; save–load–save; parameter numbers], [all values restored; byte-identical round trip; numbers $=$ hashes of the frozen IDs],
+    [16. Zero-latency structural changes], [new focus band, accuracy edge or order, and engine switches both ways, against the same fades applied to processors that ran with the old and the new design from the start], [$<= 10^(-4)$ of the input peak (−80 dB)],
     table.hline(),
   ),
   caption: [Plug-in integration tests.],
@@ -108,3 +109,11 @@ change on a separate audio thread.
   #ver.simd_level. "Worst case" is the case with the largest ratio of measured value to limit.
   Overall: #if ver.all_pass [all rows pass] else [*some rows fail*].],
 ) <tab:results>
+
+Row 7 fails in one of its 118 cases: $abs("LP" + "HP" - cal(P)) = 1.22 times 10^(-9)$ for the
+fourth-order pair at 15 Hz, 192 kHz, against $10^(-9)$. The residual comes from rounding the
+coefficients $a_1$, $a_2$ to `f64`: it scales as $epsilon_"mach" (f_s\/f_c)^2$ and remains when the
+realised coefficients are evaluated exactly. The engine never sums LP and HP; the in-phase
+property it relies on ($op("Im")("HP"\/cal(P)) = 0$) holds to $6.7 times 10^(-16)$. A change of
+criterion is proposed in `docs/decisions.md` (T4) and awaits the owner's decision; until then the
+criterion stands and the case is reported as failing.

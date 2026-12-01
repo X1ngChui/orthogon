@@ -597,6 +597,7 @@ version = "0.1.0"
 dependencies = [
  "orthogon-dsp",
  "orthogon-plugin",
+ "realfft",
  "serde_json",
 ]
 

@@ -160,3 +160,30 @@ impl QuadraturePair {
         10.0 * ((1.0 + s) / (1.0 - s)).log10()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The order table of the design document (chapter "The zero-latency engine") is what the
+    /// code computes.
+    #[test]
+    fn order_table_matches_design_document() {
+        // (fs, fe, [n for ε ≤ 1°, 0.5°, 0.2°, 0.1°])
+        let table = [
+            (44_100.0, 10.0, [9, 10, 11, 12]),
+            (48_000.0, 10.0, [9, 10, 11, 13]),
+            (96_000.0, 10.0, [10, 11, 12, 14]),
+            (192_000.0, 10.0, [10, 12, 13, 15]),
+            (44_100.0, 20.0, [8, 9, 10, 11]),
+            (48_000.0, 20.0, [8, 9, 10, 11]),
+            (96_000.0, 20.0, [9, 10, 11, 13]),
+            (192_000.0, 20.0, [10, 11, 12, 14]),
+        ];
+        for (fs, fe, orders) in table {
+            for (eps, n) in [1.0, 0.5, 0.2, 0.1].into_iter().zip(orders) {
+                assert_eq!(auto_order(fs, fe, eps), n, "fs {fs}, fe {fe}, ε ≤ {eps}°");
+            }
+        }
+    }
+}

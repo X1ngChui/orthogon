@@ -1,47 +1,79 @@
 {
-  "commit": "c4fda20",
+  "commit": "1076fb8",
   "date": "2026-12-01",
   "frames": 4096,
   "rows": [
     {
-      "cpu_percent": 0.06510143936849963,
-      "cpu_percent_per_channel": 0.032550719684249815,
+      "cpu_percent": 0.06499709619178917,
+      "cpu_percent_per_channel": 0.032498548095894586,
+      "engine": "linear phase",
       "fs": 48000.0,
-      "id": "default_48k",
+      "id": "fir/default_48k",
       "label": "48 kHz, default (focus off)",
-      "ns_per_frame": 13.562799868437423
+      "ns_per_frame": 13.541061706622745
     },
     {
-      "cpu_percent": 0.06912818771108578,
-      "cpu_percent_per_channel": 0.03456409385554289,
+      "cpu_percent": 0.07517734470589048,
+      "cpu_percent_per_channel": 0.03758867235294524,
+      "engine": "linear phase",
       "fs": 48000.0,
-      "id": "focus_48k",
+      "id": "fir/focus_48k",
       "label": "48 kHz, focus LR4 30–250 Hz",
-      "ns_per_frame": 14.401705773142869
+      "ns_per_frame": 15.661946813727184
     },
     {
-      "cpu_percent": 0.1523237158646271,
-      "cpu_percent_per_channel": 0.07616185793231355,
+      "cpu_percent": 0.16163322855275492,
+      "cpu_percent_per_channel": 0.08081661427637746,
+      "engine": "linear phase",
       "fs": 48000.0,
-      "id": "all_kernels_48k",
+      "id": "fir/all_kernels_48k",
       "label": "48 kHz, focus + rotation + keep side (all kernels)",
-      "ns_per_frame": 31.734107471797316
+      "ns_per_frame": 33.67358928182394
     },
     {
-      "cpu_percent": 2.858839783236121,
-      "cpu_percent_per_channel": 1.4294198916180605,
+      "cpu_percent": 2.926232182170423,
+      "cpu_percent_per_channel": 1.4631160910852115,
+      "engine": "linear phase",
       "fs": 192000.0,
-      "id": "worst_192k_default_params",
+      "id": "fir/worst_192k_default_params",
       "label": "192 kHz, fe 5 Hz, 0.01 dB, default parameters",
-      "ns_per_frame": 148.8979053768813
+      "ns_per_frame": 152.40792615470954
     },
     {
-      "cpu_percent": 10.480127769886366,
-      "cpu_percent_per_channel": 5.240063884943183,
+      "cpu_percent": 11.695286160714284,
+      "cpu_percent_per_channel": 5.847643080357142,
+      "engine": "linear phase",
       "fs": 192000.0,
-      "id": "worst_192k_all_kernels",
+      "id": "fir/worst_192k_all_kernels",
       "label": "192 kHz, fe 5 Hz, 0.01 dB, all kernels",
-      "ns_per_frame": 545.8399880149149
+      "ns_per_frame": 609.1294875372023
+    },
+    {
+      "cpu_percent": 0.14147001020204278,
+      "cpu_percent_per_channel": 0.07073500510102139,
+      "engine": "zero latency",
+      "fs": 48000.0,
+      "id": "iir/default_48k",
+      "label": "48 kHz, fe 10 Hz, auto order, focus off",
+      "ns_per_frame": 29.472918792092248
+    },
+    {
+      "cpu_percent": 0.14246110725522665,
+      "cpu_percent_per_channel": 0.07123055362761332,
+      "engine": "zero latency",
+      "fs": 48000.0,
+      "id": "iir/focus_48k",
+      "label": "48 kHz, fe 10 Hz, auto order, focus LR4 30–250 Hz, rotation, keep side",
+      "ns_per_frame": 29.679397344838886
+    },
+    {
+      "cpu_percent": 0.5992980338020901,
+      "cpu_percent_per_channel": 0.29964901690104506,
+      "engine": "zero latency",
+      "fs": 192000.0,
+      "id": "iir/worst_192k",
+      "label": "192 kHz, fe 5 Hz, auto order, focus LR4, rotation, keep side",
+      "ns_per_frame": 31.213439260525526
     }
   ],
   "simd_level": "Avx512"

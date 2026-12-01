@@ -97,6 +97,25 @@ planning review; numbers marked *(tests)* come from the Rust test suite.
 | D26 | 2026-12-02 | Vendor metadata as listed below, all derived from `brand.rs`. Proposals accepted by the owner; placeholders stay until a public release. | Owner's decision. |
 | D27 | 2026-12-02 | Orthogon ships as VST3 only. The CLAP entry point is compiled only with the test-only Cargo feature `clap-test-host`, which the test suite enables (self dev-dependency) to drive the real wrapper in-process; the bundler refuses a binary that exports `clap_entry`. | Owner's decision: CLAP cannot be validated in the owner's setup. Keeping the CLAP glue for tests keeps the end-to-end coverage unchanged; the shipped VST3 interface is checked with pluginval (strictness 10) and in FL Studio. |
 | D28 | 2026-12-02 | Default level law Balanced, λ = ½ (the −4.5 dB pan-law analogue). Presets named by playback target: "Club / Mono first" (λ = 0), "Balanced" (λ = ½), "Headphones / Streaming first" (λ = 1). The read-outs show the in-band mono-fold and stereo-power level changes side by side. No perceptual compensation term. Implementation and design-document update in M4 (GUI). | Owner's decision. Original: default λ = 0 (mono-locked), presets Mono-locked / Balanced / Power-locked. |
+| D29 | 2026-12-02 | A new zero-latency coefficient set first runs alongside the active configuration for its warm-up (the slowest pole decays by 80 dB: 0.23–0.96 s at 48 kHz), then is crossfaded in (20 ms); a newer design replaces one still warming up; a reset switches at once. Engine switches: linear phase → zero latency warms up, then fades out/in; zero latency → linear phase fades out/in at once (the FIR history is kept current while the IIR engine runs). | IIR filters start at rest: without the warm-up the crossfade would carry the response to the missing history, comparable to the signal for hundreds of milliseconds. Measured residual against ideal fades: ≤ 9.1e-6 of the input peak (−101 dB), row 16 *(tests)*. |
+| D30 | 2026-12-02 | Output samples below 1e-20 (−400 dBFS) are set to zero. | The zero-latency engine's ±1e-30 anti-denormal dither must not reach the host as subnormal `f32` values; silent input gives exactly zero output once the response has decayed below −400 dBFS, for both engines. |
+| D31 | 2026-12-02 | Linkwitz–Riley low-pass numerators are taken from the rounded denominator (`b0 = (1 + a1 + a2)/4`, first order `(1 + a1)/2`), so the DC gain is exactly 1. Responses are evaluated as an expansion about z = 1. | At low fc/fs the textbook `b0` leaves a DC-gain error of order ε_mach·(fs/fc)² (1.2e-9 at 15 Hz, 192 kHz), which breaks LP + HP = P by as much; the polynomial form of the response loses up to 1e-8 near DC. |
+| D32 | 2026-12-02 | Zero-latency tail = samples for the slowest pole of any section to decay by 120 dB; linear-phase tail unchanged (D19). | Owner's requirement (renders not truncated). Measured: largest output after the tail ≤ 1.3e-7 of the input peak (row 13) *(tests)*. |
+| D33 | 2026-12-02 | Parameters added (append-only IDs): `engine` (linear phase / zero latency, default linear phase), `iir_edge` (5–60 Hz, default 10 Hz), `iir_auto_order` (default on) and `iir_order` (6–16, default 12). | Original table 4; D5 (automatic order). An on/off switch plus a range keeps "auto" out of the numeric range. |
+| D34 | 2026-12-02 | Bypass with the zero-latency engine crossfades to its reference path (the all-pass U·P), as in reference mode, not to the dry input. | Keeps a bypassed track phase-aligned with companion tracks in reference mode and keeps the bypass click-free; the latency is 0 either way. |
+
+### Interpretations (zero-latency engine)
+
+- Row 9 (T1 wording "y[0] = ∏ c_U"): the mid path is U·P_f, which since D4 always includes the guard's all-pass (and the focus all-passes when focus is on), so the first output sample is ∏ c_U · ∏ b0(P_f). Measured: equal to 3.5e-16 relative.
+- Rows 4 and 10: the sine is placed where the profile is 1 (the profile peak with focus, above 10·fe without).
+- Row 11, silence after a burst: a recursive filter does not reach exact zero after its tail. The check is: at most 1e-6 of full scale after the reported tail, and exactly zero in the last second of the 60 s (D30).
+
+### Proposed T4 — Row 7, Linkwitz–Riley identities (awaiting the owner's decision)
+
+- **Original:** "cascaded LR responses on a dense grid | both |LP + HP − P| and |Im(HP/P)| ≤ 1e-9".
+- **Result:** |Im(HP/P)| ≤ 6.7e-16 in every case (it is exactly real for any rounded coefficients). |LP + HP − P| ≤ 1e-9 in 117 of 118 cases; it fails for the fourth-order pair at 15 Hz, 192 kHz: 1.22e-9. The residual comes from rounding a1 and a2 to f64: it scales as ε_mach·(fs/fc)² and survives exact evaluation of the realised coefficients (60-digit arithmetic: 2.44e-9 with textbook numerators, 1.22e-9 after D31).
+- **Effect on the processor:** none measurable. The engine never sums LP and HP; it relies on Q/P being real, which holds exactly.
+- **Proposed new wording:** "|Im(HP/P)| ≤ 1e-9; |LP + HP − P| ≤ 1e-8".
 
 ## Vendor metadata
 
