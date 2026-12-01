@@ -1,0 +1,87 @@
+# Design decisions and changes to the original specification
+
+This file records every change to the original specification (`orthogon-spec-en/`, revision 1.0)
+and every open point it left that has been decided. The design reference `docs/theory` states
+the current design; this file keeps the history: what the original said, what changed, and why.
+
+Numbers marked *(analysis)* were computed with the specification's own Python scripts during the
+planning review; numbers marked *(tests)* come from the Rust test suite.
+
+## Changes to the test matrix (Table 5)
+
+### T1 — Row 9, latency, zero-latency part (2026-12-01)
+
+- **Original:** "Latency | impulse at n = 0: mid-path peak position | exactly D_tot (FIR), 0 (IIR)".
+- **New:** "FIR: mid-path impulse response peaks at exactly D + B, and the reported latency equals
+  D + B. IIR: reported latency 0, and the output responds at sample 0 (y[0] = ∏ c_U ≠ 0)."
+- **Why:** the IIR mid path U is a dispersive all-pass cascade; its impulse response does not peak
+  at sample 0. For n = 12, fe = 10 Hz, 48 kHz: h[0] = 0.0429, peak |h| = 0.681 at n = 4 (0.08 ms)
+  *(analysis)*. The original criterion cannot hold for any non-trivial all-pass.
+
+### T2 — Rows 4 and 10, level conservation and peak level, linear-phase engine (2026-12-01)
+
+- **Original:** row 4 "in-band sine: mono and stereo power gains vs. λ | ±0.01 dB of formula";
+  row 10 "in-band sine amplitude per channel | A·gM/cos(θ/2) ± 0.01 dB".
+- **New:** for the linear-phase engine the reference is the law evaluated with the realised kernel
+  amplitudes, |M| = |1 + (gM − 1)·α_a(ω)| and |S| = gS·|A(ω)| (A = A_h, or A_b with focus); the
+  tolerance stays ±0.01 dB. The ideal formula is additionally checked at tolerance 0.01 dB. The
+  zero-latency engine is checked against the ideal formula.
+- **Why:** the Hilbert kernel's amplitude may deviate from 1 by its design tolerance. At 0.1 dB
+  (N = 5871, 48 kHz, fe = 20 Hz) *(analysis)*: A(40 Hz) = 1.005016 (+0.0218 dB stereo power at
+  θ = 90°), A(50 Hz) = 0.994526 (−0.0238 dB), A(60 Hz) = 1.003203 (+0.0139 dB),
+  A(100 Hz) = 0.997686 (−0.0101 dB); max |A − 1| on [40, 20 000] Hz = 0.00654. The original
+  criterion therefore fails by construction at the default tolerance. Measured with the new
+  reference: worst 3.41e-3 dB (row 4) and 3.41e-3 dB (row 10) *(tests)*.
+
+### T3 — Row 6, level-difference bound with a Linkwitz–Riley focus (2026-12-01)
+
+- **Original:** "IIR, focus on, θ = 90°: ILD over sweep | ≤ bound + 1e-3 dB"; Theorem 6.6 stated
+  that the bound "holds globally".
+- **New:** "IIR, focus on, θ = 90°: ILD over [fe, fs/2 − fe] ≤ bound + 1e-3 dB; values below fe
+  are recorded, not failed." The theorem is restated on [fe, fs/2 − fe].
+- **Why:** below fe the pair's phase error grows towards 90°, and the focus profile only
+  attenuates it. Maximum ILD on [5 Hz, fs/2 − fe], 48 kHz, n = 12, fH = 250 Hz *(analysis)*:
+
+  | slope | fe / fL (Hz) | max ILD (dB) | bound (dB) |
+  |---|---|---|---|
+  | LR4 | 5 / 15 | 0.0294 | 0.0294 |
+  | LR4 | 10 / 20 | 0.0159 | 0.0159 |
+  | LR4 | 15 / 30 | 0.0106 | 0.0106 |
+  | LR4 | 20 / 40 | 0.0089 | 0.0077 |
+  | LR4 | 30 / 60 | 0.0073 | 0.0047 |
+  | LR2 | 10 / 20 | 0.1561 | 0.0159 |
+  | LR2 | 10 / 30 | 0.0719 | 0.0159 |
+  | LR2 | 15 / 30 | 0.1596 | 0.0106 |
+  | LR2 | 20 / 40 | 0.1486 | 0.0077 |
+  | LR2 | 30 / 60 | 0.1336 | 0.0047 |
+
+### Interpretations (no change of criterion)
+
+- Row 1 "relative" means relative to max|x| (a per-sample relative error is undefined at zero
+  crossings).
+- Row 2 "all parameter grids" means grids with φ0 = 0, the theorem's hypothesis. The per-frequency
+  ILD of the static, LTI processor is measured from its left/right impulse responses, which
+  determine it at every frequency (equivalent to a sweep, without the sweep's windowing error).
+- Row 3 runs with the focus band off: the theorem requires W = 1 on the input's support.
+- Row 9, FIR: run with φ0 = 0 (for φ0 near 90° the Hilbert term moves the peak to D ± 1).
+
+## Design decisions
+
+| ID | Date | Decision | Original / reason |
+|---|---|---|---|
+| D1 | 2026-12-01 | Focus profile normalised to peak 1 (W̃ = W / W_max, closed-form peak). | Original used W, whose peak is 0.972 (LR4) / 0.797 (LR2) at 30–250 Hz, so full width never reached 90°. |
+| D2 | 2026-12-01 | With both edges on, fH ≥ 2·fL; the design raises fH to 2·fL otherwise. | Not in the original. Bounds the normalisation gain (≤ 1.56 LR4, ≤ 2.25 LR2) and with it the amplification of the FIR kernels' design error. |
+| D3 | 2026-12-01 | 12 dB/oct focus uses −HP_L (in-phase LR2 high-pass); LR2 uses first-order sections. | Original wrote HP_L·LP_H for both slopes. |
+| D4 | 2026-12-01 | Zero-latency engine: always-on LR4 high-pass at fe on the side, matching all-pass on the mid ("infrasonic guard"). | Without it, DC/infrasound is panned: ILD 1.3 dB at 5 Hz, 6.8 dB at 2 Hz, 32 dB at 0.1 Hz (fe = 10 Hz, 48 kHz, focus off). With it: max ILD 0.17 dB, width at 40 Hz 89.8°, +13 ms group delay at 20 Hz *(analysis)*. |
+| D5 | 2026-12-01 | IIR order: auto, least n with ε ≤ 0.1°; manual 6–16 kept. | Original default n = 12 gives ε = 0.194° at 96 kHz, violating the ±0.01 dB per-channel criterion. |
+| D6 | 2026-12-01 | Reference monitor processes L and R independently. | Original (P_ref x, P_ref x) collapsed stereo companion tracks to mono. |
+| D7 | 2026-12-01 | Latency changes (engine, FIR fe or δ) use fade-out / swap / fade-in (20 ms each); equal-latency changes use the 20 ms equal-gain crossfade. | A crossfade between outputs ΔD apart is a 20 ms echo. |
+| D8 | 2026-12-01 | FIR length rule D = ⌈c_δ·fs/fe⌉ with calibrated c_δ = 0.6510 / 1.1012 / 1.2241 / 1.8125 (1 / 0.5 / 0.1 / 0.01 dB), 0.5 % margin on a 6 × 111 grid. | Table 1's 1 dB constant fails at 7 of 12 tested (fs, fe) points; the margin covers off-grid edges. |
+| D9 | 2026-12-01 | Two accuracy-edge parameters (FIR default 20 Hz, IIR default 10 Hz); fe ≤ fL/2 shown as a warning, not enforced. | Original had one parameter with two defaults; enforcing would change latency silently. |
+| D10 | 2026-12-01 | Width maps linearly, θ = (π/2)·w. Keep-input-side with source Left/Right adds S_in as written. | Original left the mapping open ("cosmetic"). |
+| D11 | 2026-12-01 | Own partitioned convolver (uniform, B = 256, shared FDLs for input mid and side, lazy kernel evaluation). | `fft-convolver` resets its input history on every IR change (0.1–0.7 s of wrong side signal per crossfade unless replayed) and needs one convolver per kernel and input; `rt-fft-convolver` is f32-only. |
+| D12 | 2026-12-01 | Uniform partitioning only; non-uniform (two-level) partitioning not adopted. | Owner's preference for simple code. Worst case (192 kHz, 5 Hz, 0.01 dB, all kernels): 10.7 % of one core per instance. |
+| D13 | 2026-12-01 | SIMD written once against `fearless_simd` (library runtime dispatch); scalar reference kept for tests; no hand-written intrinsics or dispatch. | Owner's instruction. `pulp` comparable; `fearless_simd` chosen for its semver-stable 1.x API, organisation maintenance, zero dependencies and safe API. `rten-simd` lacks f64. |
+| D14 | 2026-12-01 | `f64` throughout the DSP core; `f32` only at the host interface. Non-finite input samples replaced by zero. IIR sections carry ±1e-30 dither. | Original required f64 only for IIR state. |
+| D15 | 2026-12-01 | Plug-in framework nice-plug (=0.4.2), project licence MIT. | Upstream nih-plug: maintenance mode, egui adapter on egui 0.31 via an archived repository, VST3 bindings GPLv3. nice-plug: egui 0.37, `vst3` 0.3 (MIT/Apache) bindings; a VST3 + CLAP test plug-in builds with MSVC and its dependency tree passes the licence policy. |
+| D16 | 2026-12-01 | Vendor "Zinc", CLAP ID `com.zinc.orthogon`; all IDs and vendor strings from one constant (plug-in crate, M2). | Owner's decision. |

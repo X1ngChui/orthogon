@@ -1,0 +1,84 @@
+#import "../template.typ": *
+
+= Verification <ch:verification>
+
+#let ver = json("../generated/verification.json")
+
+#let sci(x) = {
+  if x == 0 { [0] } else {
+    let a = calc.abs(x)
+    if a >= 0.01 and a < 1000 { str(calc.round(x, digits: 4)) } else {
+      let e = calc.floor(calc.log(a, base: 10))
+      let m = calc.round(x / calc.pow(10.0, e), digits: 2)
+      [#m#sym.times;10#super[#e]]
+    }
+  }
+}
+
+Every property proved above has an automated test. Inputs are white noise, band-limited noise,
+logarithmic sine sweeps from 5 to 2000 Hz, a two-tone sub signal (40 Hz at $-6$ dBFS plus 55 Hz at
+$-12$ dBFS) and random automation trajectories. Tolerances are acceptance criteria: a test that does
+not meet one is reported as failing, never loosened.
+
+== Test matrix
+
+#figure(
+  table(
+    columns: (auto, 1fr, 1fr),
+    align: (left, left, left),
+    table.hline(),
+    [Row / property], [Test], [Pass criterion],
+    table.hline(stroke: 0.5pt),
+    [1. @thm:fir-exact (ii), @prop:automation], [FIR, $lambda = 0$, $phi_0 = 0$, random $theta[n]$, $sigma[n]$, $kappa[n]$, focus on/off: compare $1/2(L+R)$ with $x[n - D_"tot"]$], [$max abs(dot) <= 2^(-22) max abs(x)$ (f32 output)],
+    [2. @thm:fir-exact (i)], [FIR, $phi_0 = 0$, parameter grids: per-frequency ILD from the L/R impulse responses], [$<= 10^(-4)$ dB],
+    [3. @thm:law (3), (6)], [noise where $tilde(W) = 1$, $theta in {0, 30, 60, 90} degree$: Pearson $r$ of $L$, $R$], [$abs(r - cos theta) <= 0.005$],
+    [4. @thm:conservation], [in-band sine: mono and stereo power gains; FIR against the law with realised kernel amplitudes (and the ideal law at $delta = 0.01$ dB)], [$plus.minus 0.01$ dB],
+    [5. @prop:iir-ripple], [pair response on a dense log grid over $[f_e, f_s\/2 - f_e]$; reference coefficients], [error $<= epsilon + 10^(-6) degree$; coefficients to $10^(-12)$],
+    [6. @prop:ild, @thm:lr-focus], [IIR, focus on, $theta = 90 degree$: ILD over $[f_e, f_s\/2 - f_e]$; below $f_e$ recorded], [$<=$ bound $+ 10^(-3)$ dB],
+    [7. @lem:lr], [cascaded LR2/LR4 responses on a dense grid], [$abs("LP" + "HP" - cal(P))$, $abs(op("Im")("HP"\/cal(P))) <= 10^(-9)$],
+    [8. @prop:reference], [IIR: companion track in reference mode plus processed sub, against the all-pass of the sum], [$<= 2^(-20)$ relative],
+    [9. Latency], [impulse at $n = 0$: FIR mid-path peak position; IIR reported latency and first output sample], [FIR: exactly $D + B$; IIR: latency 0 and $y[0] = product c_U != 0$],
+    [10. @prop:peaks (i)], [in-band sine amplitude per channel (FIR: realised kernel amplitudes)], [$A g_M \/ cos(theta\/2) plus.minus 0.01$ dB],
+    [11. Robustness], [60 s silence after a burst; NaN/Inf injection; structural changes under load], [no NaN/Inf, no subnormals, no allocation],
+    table.hline(),
+  ),
+  caption: [Test matrix. Rows 5–8 and the IIR parts of rows 3, 4, 9, 10 and 11 are implemented
+  with the zero-latency engine (milestone M3).],
+) <tab:tests>
+
+#decision[Three criteria differ from the original specification, which would have made them fail
+by construction at the default settings. Row 9: the IIR mid path is a dispersive all-pass whose
+impulse response peaks at sample 4, not 0, so the test checks the reported latency and that the
+output starts at sample 0. Rows 4 and 10: the FIR side path's amplitude may deviate from 1 by the
+design tolerance (up to $plus.minus 0.024$ dB of stereo level at 40–100 Hz for 0.1 dB), so the FIR is
+compared with the law evaluated with its realised kernel amplitudes, keeping $plus.minus 0.01$ dB.
+Row 6: the level-difference bound holds on $[f_e, f_s\/2 - f_e]$ (@thm:lr-focus). Wording, numbers
+and rationale are recorded in `docs/decisions.md`.]
+
+== Results
+
+#let status(r) = if r.n_failed == 0 { text(fill: rgb("#2e7d32"))[pass] } else { text(fill: rgb("#c62828"))[*FAIL* (#r.n_failed)] }
+
+#figure(
+  table(
+    columns: (auto, auto, auto, 1fr, auto, auto, auto),
+    align: (center, center, right, left, right, right, center),
+    table.hline(),
+    [Row], [Engine], [Cases], [Worst case], [Measured], [Limit], [Result],
+    table.hline(stroke: 0.5pt),
+    ..ver.rows.map(r => (
+      str(r.row),
+      r.engine,
+      str(r.n_cases),
+      text(8pt, r.worst.config),
+      [#sci(r.worst.measured) #r.unit],
+      [#sci(r.worst.limit)],
+      status(r),
+    )).flatten(),
+    table.hline(),
+  ),
+  caption: [Measured results, generated #ver.date from commit #raw(ver.commit) by
+  `ORTHOGON_VERIFY_DIR=… cargo test -p orthogon-dsp` and `orthogon-tools verify-report`; SIMD level
+  #ver.simd_level. "Worst case" is the case with the largest ratio of measured value to limit.
+  Overall: #if ver.all_pass [all rows pass] else [*some rows fail*].],
+) <tab:results>
