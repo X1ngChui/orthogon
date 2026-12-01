@@ -46,6 +46,7 @@ not meet one is reported as failing, never loosened.
   with the zero-latency engine (milestone M3).],
 ) <tab:tests>
 
+
 #decision[Three criteria differ from the original specification, which would have made them fail
 by construction at the default settings. Row 9: the IIR mid path is a dispersive all-pass whose
 impulse response peaks at sample 4, not 0, so the test checks the reported latency and that the
@@ -54,6 +55,28 @@ design tolerance (up to $plus.minus 0.024$ dB of stereo level at 40–100 Hz for
 compared with the law evaluated with its realised kernel amplitudes, keeping $plus.minus 0.01$ dB.
 Row 6: the level-difference bound holds on $[f_e, f_s\/2 - f_e]$ (@thm:lr-focus). Wording, numbers
 and rationale are recorded in `docs/decisions.md`.]
+
+Rows 12–15 test the plug-in's integration with hosts (@sec:host). Each is run on the DSP core
+and, where it concerns the host interface, on the real plug-in driven through its CLAP entry point
+by an in-process test host (engine "plug-in"). Test builds also enable nice-plug's allocation
+checker, which aborts on any allocation inside the process callback, while structural parameters
+change on a separate audio thread.
+
+#figure(
+  table(
+    columns: (auto, 1fr, 1fr),
+    align: (left, left, left),
+    table.hline(),
+    [Row / property], [Test], [Pass criterion],
+    table.hline(stroke: 0.5pt),
+    [12. Host block sizes], [same input and events at the same samples; host block size 1, random sizes, odd sizes, blocks up to $2^20$ samples; DSP core (f64 and f32 paths, with kernel, source, monitor and latency changes and a reset) and the plug-in (sample-accurate automation and bypass)], [bit-identical to one call per segment],
+    [13. Tail and latency], [noise burst, then silence; all sources, monitors, 44.1–192 kHz, with a latency change; reported latency and tail through CLAP], [output exactly 0 after the tail; reported $= D + B$ and $(P + 2) B$],
+    [14. Reset], [reset during ramps and fades; plug-in: host reset, playback start, stop, jump, loop wrap, continuous playback], [no earlier audio after a reset; same output as a new instance; audio continues across loop wraps],
+    [15. Saved state], [golden version-1 state; state without version; state from a newer version; save–load–save; parameter numbers], [all values restored; byte-identical round trip; numbers $=$ hashes of the frozen IDs],
+    table.hline(),
+  ),
+  caption: [Plug-in integration tests.],
+) <tab:tests-host>
 
 == Results
 
@@ -78,7 +101,7 @@ and rationale are recorded in `docs/decisions.md`.]
     table.hline(),
   ),
   caption: [Measured results, generated #ver.date from commit #raw(ver.commit) by
-  `ORTHOGON_VERIFY_DIR=… cargo test -p orthogon-dsp` and `orthogon-tools verify-report`; SIMD level
+  `ORTHOGON_VERIFY_DIR=… cargo test --workspace` and `orthogon-tools verify-report`; SIMD level
   #ver.simd_level. "Worst case" is the case with the largest ratio of measured value to limit.
   Overall: #if ver.all_pass [all rows pass] else [*some rows fail*].],
 ) <tab:results>

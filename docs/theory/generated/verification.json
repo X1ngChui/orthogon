@@ -1,6 +1,6 @@
 {
   "all_pass": true,
-  "commit": "c4fda20",
+  "commit": "be83aeb",
   "date": "2026-12-01",
   "rows": [
     {
@@ -6149,6 +6149,559 @@
       "unit": "count",
       "worst": {
         "config": "(c) allocation events",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "events, f64, block size 1 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f64, random block sizes 1..=64 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f64, random block sizes 1..=4096 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f64, block size 255 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f64, block size 257 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f64, block size 1023 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f32, block size 1 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f32, random block sizes 1..=64 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f32, random block sizes 1..=4096 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f32, block size 255 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f32, block size 257 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "events, f32, block size 1023 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs block size 1, f64 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs random block sizes 1..=8192, f64 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs block size 65537, f64 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs block size 524288, f64 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs block size 1, f32 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs random block sizes 1..=8192, f32 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs block size 65537, f32 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "2^20 samples, one call vs block size 524288, f32 (max |Δ| 0.0e0)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "identical output (number of differing samples = 0)",
+      "engine": "FIR",
+      "id": "row12_host_blocks",
+      "n_cases": 20,
+      "n_failed": 0,
+      "property": "Host block sizes",
+      "row": 12,
+      "test": "Same input and events at the same sample positions (parameter changes, kernel sets with equal and different latency, source, monitor, reset); host block size 1, random sizes (1–64, 1–4096), fixed odd sizes, and very large blocks (up to 2^20 samples in one call), compared with one call per segment between events; f64 and f32 paths",
+      "unit": "samples",
+      "worst": {
+        "config": "2^20 samples, one call vs block size 524288, f32 (max |Δ| 0.0e0)",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "Fixed(1) vs one call",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "Random(3, 64) vs one call",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "Random(4, 4096) vs one call",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "Fixed(4095) vs one call",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "Fixed(65536) vs one call",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "identical output (number of differing samples = 0)",
+      "engine": "plug-in",
+      "id": "row12_host_blocks_clap",
+      "n_cases": 5,
+      "n_failed": 0,
+      "property": "Host block sizes",
+      "row": 12,
+      "test": "The plug-in through its CLAP entry point, with sample-accurate automation of every automatable parameter and of bypass at fixed positions; host block size 1, random sizes (1–64, 1–4096), 4095 and 65 536 samples, against the whole signal in one call",
+      "unit": "samples",
+      "worst": {
+        "config": "Fixed(65536) vs one call",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "44.1 kHz, fe 20 Hz, Db0p1, no focus, Mid/Stereo, latency change: last non-zero output 4319 samples after the input, tail 6144",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "44.1 kHz, fe 20 Hz, Db0p1, no focus, Left/Mono: last non-zero output 6102 samples after the input, tail 6144",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "44.1 kHz, fe 20 Hz, Db0p1, no focus, Right/Side: last non-zero output 6035 samples after the input, tail 6144",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "44.1 kHz, fe 20 Hz, Db0p1, no focus, Mid/Reference: last non-zero output 2956 samples after the input, tail 6144",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 20 Hz, Db0p1, with focus, Left/Stereo, latency change: last non-zero output 4406 samples after the input, tail 6400",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 20 Hz, Db0p1, with focus, Right/Mono: last non-zero output 6211 samples after the input, tail 6400",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 20 Hz, Db0p1, with focus, Mid/Side: last non-zero output 6293 samples after the input, tail 6400",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 20 Hz, Db0p1, with focus, Left/Reference: last non-zero output 3194 samples after the input, tail 6400",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 5 Hz, Db0p01, with focus, Right/Stereo, latency change: last non-zero output 16199 samples after the input, tail 35328",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 5 Hz, Db0p01, with focus, Mid/Mono: last non-zero output 35279 samples after the input, tail 35328",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 5 Hz, Db0p01, with focus, Left/Side: last non-zero output 35184 samples after the input, tail 35328",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "48 kHz, fe 5 Hz, Db0p01, with focus, Right/Reference: last non-zero output 17656 samples after the input, tail 35328",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "96 kHz, fe 60 Hz, Db1, no focus, Mid/Stereo, latency change: last non-zero output 3155 samples after the input, tail 3328",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "96 kHz, fe 60 Hz, Db1, no focus, Left/Mono: last non-zero output 2708 samples after the input, tail 2816",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "96 kHz, fe 60 Hz, Db1, no focus, Right/Side: last non-zero output 2664 samples after the input, tail 2816",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "96 kHz, fe 60 Hz, Db1, no focus, Mid/Reference: last non-zero output 1298 samples after the input, tail 2816",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "192 kHz, fe 10 Hz, Db0p5, with focus, Left/Stereo, latency change: last non-zero output 31939 samples after the input, tail 43008",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "192 kHz, fe 10 Hz, Db0p5, with focus, Right/Mono: last non-zero output 43000 samples after the input, tail 43008",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "192 kHz, fe 10 Hz, Db0p5, with focus, Mid/Side: last non-zero output 42982 samples after the input, tail 43008",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "192 kHz, fe 10 Hz, Db0p5, with focus, Left/Reference: last non-zero output 21400 samples after the input, tail 43008",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "0 non-zero samples after the tail",
+      "engine": "FIR",
+      "id": "row13_tail",
+      "n_cases": 20,
+      "n_failed": 0,
+      "property": "Tail length",
+      "row": 13,
+      "test": "Noise burst ending at a random offset within the block, then silence; random automatable parameters, all sources and monitors, focus on/off, 44.1–192 kHz, and a latency change started at the end of the burst; count non-zero output samples later than the reported tail after the last non-zero input sample",
+      "unit": "samples",
+      "worst": {
+        "config": "192 kHz, fe 10 Hz, Db0p5, with focus, Left/Reference: last non-zero output 21400 samples after the input, tail 43008",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "defaults: |reported latency − (D + B)|",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "defaults: |reported tail − (P + 2)·B|",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "defaults: non-zero samples after the tail",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "fe 15 Hz, 0.01 dB: |reported latency − (D + B)|",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "fe 15 Hz, 0.01 dB: |reported tail − (P + 2)·B|",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "reported = expected; 0 non-zero samples after the tail",
+      "engine": "plug-in",
+      "id": "row13_tail_clap",
+      "n_cases": 5,
+      "n_failed": 0,
+      "property": "Latency and tail reporting",
+      "row": 13,
+      "test": "The plug-in through its CLAP entry point at 48 kHz: reported latency and tail (after a process call) against the kernel set's D + B and (P + 2)·B, for the defaults and for a loaded state with fe = 15 Hz, 0.01 dB; then silent input for the reported tail after a noise burst",
+      "unit": "samples",
+      "worst": {
+        "config": "fe 15 Hz, 0.01 dB: |reported tail − (P + 2)·B|",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "(a) steady state: non-zero output after reset",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(b) steady state: samples differing from a new processor",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(a) during parameter ramps: non-zero output after reset",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(b) during parameter ramps: samples differing from a new processor",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(a) during an equal-latency crossfade: non-zero output after reset",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(b) during an equal-latency crossfade: samples differing from a new processor",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(a) during a fade-out before a latency change: non-zero output after reset",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "(b) during a fade-out before a latency change: samples differing from a new processor",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "0 samples",
+      "engine": "FIR",
+      "id": "row14_reset",
+      "n_cases": 8,
+      "n_failed": 0,
+      "property": "Reset",
+      "row": 14,
+      "test": "Process noise with parameter ramps, a pending crossfade or a fade-out/in in progress, then reset: (a) count non-zero output samples for silent input after the reset; (b) count samples that differ from a newly created processor with the same settings, for new input",
+      "unit": "samples",
+      "worst": {
+        "config": "(b) during a fade-out before a latency change: samples differing from a new processor",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "host reset: non-zero samples after the event",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "start: non-zero samples after the event",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "stop: non-zero samples after the event",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "jump: non-zero samples after the event",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "loop wrap: output silent (stale-audio reset fired)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "continue: output silent (stale-audio reset fired)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "0 after reset, start, stop and jump; audio continues after a loop wrap and in continuous playback (measured: 1 if silent)",
+      "engine": "plug-in",
+      "id": "row14_reset_clap",
+      "n_cases": 6,
+      "n_failed": 0,
+      "property": "Reset",
+      "row": 14,
+      "test": "The plug-in through its CLAP entry point: noise while playing, then silence after a host reset, a playback start, a stop, a jump, a loop wrap, or continuous playback; count non-zero samples during one latency after the event",
+      "unit": "samples",
+      "worst": {
+        "config": "continue: output silent (stale-audio reset fired)",
+        "limit": 0.0,
+        "measured": 0.0,
+        "pass": true
+      }
+    },
+    {
+      "cases": [
+        {
+          "config": "golden v1 state: parameters not restored",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "saved state version ≠ current",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "save → load → save: differing bytes",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "state without version: width not restored",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "newer state: known parameter not restored",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        },
+        {
+          "config": "host parameter numbers ≠ hash(string ID)",
+          "limit": 0.0,
+          "measured": 0.0,
+          "pass": true
+        }
+      ],
+      "criterion": "0 mismatches",
+      "engine": "plug-in",
+      "id": "row15_state",
+      "n_cases": 6,
+      "n_failed": 0,
+      "property": "Saved state",
+      "row": 15,
+      "test": "The plug-in through its CLAP entry point: the version-1 golden state (tests/states/v1.json) loads with every value; a state without a version field loads; a state from a newer version with an unknown parameter loads the known ones; save → load → save is byte-identical; the saved state carries the current version; host parameter numbers equal the hashes of the frozen string IDs",
+      "unit": "mismatches",
+      "worst": {
+        "config": "host parameter numbers ≠ hash(string ID)",
         "limit": 0.0,
         "measured": 0.0,
         "pass": true

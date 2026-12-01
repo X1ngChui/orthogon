@@ -60,11 +60,13 @@ Both engines realise @eq:law with $cal(P)_"ref" = cal(U) cal(P)_f$ in the same s
     [Focus slope], [12 / 24 dB/oct], [24 dB/oct], [no],
     [Source], [mid / left / right], [mid], [no],
     [Monitor], [stereo / mono / side / reference], [stereo], [no],
+    [Bypass], [on / off (latency-compensated, @sec:host)], [off], [yes],
     table.hline(),
   ),
   caption: [Parameters. Automatable parameters are smoothed per sample over 20 ms; the others
-  are structural and are applied with a crossfade (@ch:realtime). #super[a] Switched by a 20 ms
-  ramp of $sigma$ through 0, resp. of $kappa$.],
+  are structural, not automatable by the host, and are applied with a crossfade
+  (@ch:realtime). There is no dry/wet control (@prop:mix). #super[a] Switched by a 20 ms ramp of
+  $sigma$ through 0, resp. of $kappa$.],
 ) <tab:params>
 
 #decision[Each engine has its own accuracy-edge parameter, so each keeps its default and

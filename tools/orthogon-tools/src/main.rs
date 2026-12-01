@@ -9,7 +9,10 @@
 //!   the test suite (`ORTHOGON_VERIFY_DIR`) into the document's `verification.json`.
 //! * `bench-report [out-file]` – collects criterion's estimates into the document's
 //!   `bench.json` (run `cargo bench -p orthogon-dsp --bench dsp` first).
+//! * `bundle [out-dir]` – builds the plug-in (release) and lays out `Orthogon.vst3` and
+//!   `Orthogon.clap` (default `target/bundled`).
 
+mod bundle;
 mod calibrate;
 mod figures;
 mod reports;
@@ -28,9 +31,10 @@ fn main() {
             1,
             "docs/theory/generated/bench.json",
         ))),
+        Some("bundle") => bundle::run(std::path::Path::new(&arg(1, "target/bundled"))),
         _ => {
             eprintln!(
-                "usage: orthogon-tools <calibrate-fir | figure-data [dir] | verify-report [in] [out] | bench-report [out]>"
+                "usage: orthogon-tools <calibrate-fir | figure-data [dir] | verify-report [in] [out] | bench-report [out] | bundle [dir]>"
             );
             std::process::exit(2);
         }

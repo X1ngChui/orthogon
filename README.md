@@ -9,7 +9,8 @@ cancellation when the mix is folded to mono. Targets: VST3 and CLAP on Windows.
 | Path | Contents |
 |---|---|
 | `crates/orthogon-dsp` | DSP core (no plug-in or GUI dependencies), unit and verification tests, benchmarks |
-| `tools/orthogon-tools` | FIR length calibration, figure data, verification and benchmark reports |
+| `crates/orthogon-plugin` | VST3/CLAP plug-in (nice-plug): parameters, engine, saved state; end-to-end tests through an in-process CLAP host |
+| `tools/orthogon-tools` | FIR length calibration, figure data, verification and benchmark reports, plug-in bundles |
 | `tools/vectors` | Generator for reference test vectors |
 | `tools/figures` | Renders the design document's figures (SVG) |
 | `docs/theory` | Design reference (Typst): mathematics, algorithms, verification results |
@@ -18,18 +19,26 @@ cancellation when the mix is folded to mono. Targets: VST3 and CLAP on Windows.
 ## Common commands
 
 ```sh
-cargo test -p orthogon-dsp                       # unit and verification tests
+cargo test --workspace                           # unit, verification and plug-in tests
 cargo bench -p orthogon-dsp --bench dsp          # benchmarks
 cargo deny check && cargo machete                # licence policy, unused dependencies
+cargo run --release -p orthogon-tools -- bundle  # target/bundled/Orthogon.vst3 and Orthogon.clap
 
-# Regenerate the design document's generated content, then build it:
-ORTHOGON_VERIFY_DIR="$PWD/target/verification" cargo test -p orthogon-dsp
+# Regenerate the design document's generated content, then build it
+# (ORTHOGON_VERIFY_DIR must be an absolute path):
+ORTHOGON_VERIFY_DIR="$PWD/target/verification" cargo test --workspace
 cargo run --release -p orthogon-tools -- verify-report
 cargo run --release -p orthogon-tools -- bench-report      # after cargo bench
 cargo run --release -p orthogon-tools -- figure-data
 python -B tools/figures/make_figures.py
 typst compile docs/theory/main.typ
 ```
+
+## Installing (Windows)
+
+Copy `target/bundled/Orthogon.vst3` (a folder) to `C:\Program Files\Common Files\VST3` and
+`target/bundled/Orthogon.clap` to `C:\Program Files\Common Files\CLAP`, then rescan plug-ins in
+the host.
 
 ## Licence
 

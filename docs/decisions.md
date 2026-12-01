@@ -86,6 +86,34 @@ planning review; numbers marked *(tests)* come from the Rust test suite.
 | D15 | 2026-12-01 | Plug-in framework nice-plug (=0.4.2), project licence MIT. | Upstream nih-plug: maintenance mode, egui adapter on egui 0.31 via an archived repository, VST3 bindings GPLv3. nice-plug: egui 0.37, `vst3` 0.3 (MIT/Apache) bindings; a VST3 + CLAP test plug-in builds with MSVC and its dependency tree passes the licence policy. |
 | D16 | 2026-12-01 | Vendor "Zinc", CLAP ID `com.zinc.orthogon`; all IDs and vendor strings from one constant (plug-in crate, M2). | Owner's decision. |
 | D17 | 2026-12-01 | No internal dry/wet (Mix) parameter; Width is the only control for the amount of widening. Owner's decision. | With the dry path aligned through the reference path, a mix is the same processor at a smaller width (derivation below). |
+| D18 | 2026-12-02 | Signal state is cleared on the host's reset, on playback start and stop, and on a position jump while playing; a wrap from the loop end to the loop start is not a jump; ±2 samples count as continuous; a call repeating the previous position is a sub-block of the same buffer. | Owner's requirement (no stale audio). Resetting at loop wraps would cut one latency (66.5 ms at the defaults) out of the end of every loop pass, since delay compensation plays it after the wrap. |
+| D19 | 2026-12-02 | Reported tail T = (P + 2)·B samples (latency included); the output is exactly zero once the input has been zero for T samples. | Owner's requirement (renders not truncated). Bound proved from the overlap-save structure and tested (row 13); hosts get it from the last process call. |
+| D20 | 2026-12-02 | Saved state carries an integer format version (`state_version` = 1) and is upgraded by a migration chain before it is applied; parameter and enum-variant string IDs are frozen by tests; a golden version-1 state is part of the test suite. | Owner's requirement (old projects keep loading). A state without the field is version 1; a newer one loads what is known. |
+| D21 | 2026-12-02 | The convolution block B = 256 is internal and independent of the host's block size; host buffers of any length (1 sample to 2^20 samples tested) give bit-identical output; parameter changes are sample-accurate. | Owner's requirement (FL Studio's variable, sometimes tiny buffers). Tested on the DSP core and through the CLAP entry point (row 12). |
+| D22 | 2026-12-02 | Bypass is latency-compensated: a 20 ms crossfade to the reference path (a pure delay by the latency in the linear-phase engine) with the output gain ramped to 0 dB; it is the host's bypass control. | Constant latency and click-free switching; the bypassed output is the time-aligned input. |
+| D23 | 2026-12-02 | Structural parameters (accuracy edge, tolerance, focus, source, monitor) are not host-automatable; width, level law, mono phase, orientation, keep-input-side, output gain and bypass are. | Original table 4 ("Auto." column). |
+| D24 | 2026-12-02 | Kernel sets are designed on a worker thread fed by wait-free queues (`rtrb` =0.4.1), woken by `Thread::unpark`; only the newest request is designed; activation designs synchronously. | Real-time rules (no allocation, locking or FFT planning on the audio thread). |
+| D25 | 2026-12-02 | Test builds enable nice-plug's `assert_process_allocs` (aborts on any allocation in the process callback); its `nice-assert-no-alloc` crate is BSD-1-Clause, added to the licence allow-list (weaker terms than the allowed BSD-2-Clause; not in release builds). | Checks the real wrapper, not only the DSP core. |
+| D26 | 2026-12-02 | Vendor metadata as listed below, all derived from `brand.rs`; entries marked *placeholder* await the owner's review. | Owner's request (M2). |
+
+## Vendor metadata (for review)
+
+All strings are derived from the constants `VENDOR = "Zinc"` and `PRODUCT = "Orthogon"` in
+`crates/orthogon-plugin/src/brand.rs`.
+
+| Item | Value | Status |
+|---|---|---|
+| Vendor | Zinc | decided |
+| Product name, bundle names | Orthogon, `Orthogon.vst3`, `Orthogon.clap` | decided |
+| CLAP ID | `com.zinc.orthogon` | decided |
+| VST3 class ID | `AF8DC568-B11C-67A4-E7B8-4125E067B231` (random, generated once) | fixed forever |
+| Web site (VST3 factory, CLAP) | `https://zinc.invalid/orthogon` | *placeholder* |
+| Support e-mail (VST3 factory) | `support@zinc.invalid` | *placeholder* |
+| CLAP manual URL, CLAP support URL | not set | *placeholder* |
+| Description (CLAP) | "Mono-safe quadrature stereo widener for sub-bass" | proposed |
+| Version | 0.1.0 (workspace version) | proposed |
+| CLAP features | audio-effect, stereo, utility, mixing | proposed |
+| VST3 categories | Fx, Spatial, Stereo | proposed |
 
 ## Derivations
 

@@ -595,6 +595,7 @@ name = "orthogon-tools"
 version = "0.1.0"
 dependencies = [
  "orthogon-dsp",
+ "orthogon-plugin",
  "serde_json",
 ]
 
