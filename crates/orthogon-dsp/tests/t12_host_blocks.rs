@@ -13,7 +13,8 @@ use common::verify::Row;
 use common::*;
 use orthogon_dsp::design::{FirTolerance, FocusSlope, FocusSpec};
 use orthogon_dsp::{
-    AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source,
+    AutoParams, DesignSpec, FirDesignSpec, IirOrder, IirSpec, Monitor, Orientation, Processor,
+    ProcessorConfig, Source,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -46,30 +47,52 @@ impl Split {
     }
 }
 
-#[allow(clippy::vec_box)] // the processor takes kernel sets as `Box`
-fn designs() -> Vec<Box<FirKernelSet>> {
+/// Designs used by the scripts: [0..4) linear phase, [4..7) zero latency.
+fn designs() -> Vec<DesignSpec> {
     let focus = |lo: f64, hi: f64, slope| FocusSpec {
         low_hz: Some(lo),
         high_hz: Some(hi),
         slope,
     };
+    let fir = |fe: f64, tolerance, focus| {
+        DesignSpec::Fir(FirDesignSpec {
+            sample_rate: FS,
+            accuracy_edge_hz: fe,
+            tolerance,
+            focus,
+            block_size: B,
+        })
+    };
+    let iir = |fe: f64, order, focus| {
+        DesignSpec::Iir(IirSpec {
+            sample_rate: FS,
+            accuracy_edge_hz: fe,
+            order,
+            focus,
+        })
+    };
     vec![
-        kernel_set(FS, 20.0, FirTolerance::Db0p1, FocusSpec::OFF),
+        fir(20.0, FirTolerance::Db0p1, FocusSpec::OFF),
         // Same latency as [0]: crossfade.
-        kernel_set(
-            FS,
+        fir(
             20.0,
             FirTolerance::Db0p1,
             focus(30.0, 250.0, FocusSlope::Db24),
         ),
         // Different latency: fade out / swap / fade in.
-        kernel_set(
-            FS,
+        fir(
             30.0,
             FirTolerance::Db0p5,
             focus(45.0, 400.0, FocusSlope::Db12),
         ),
-        kernel_set(FS, 12.0, FirTolerance::Db0p01, FocusSpec::OFF),
+        fir(12.0, FirTolerance::Db0p01, FocusSpec::OFF),
+        iir(10.0, IirOrder::Auto, focus(30.0, 250.0, FocusSlope::Db24)),
+        iir(20.0, IirOrder::Auto, FocusSpec::OFF),
+        iir(
+            10.0,
+            IirOrder::Fixed(6),
+            focus(45.0, 400.0, FocusSlope::Db12),
+        ),
     ]
 }
 
@@ -123,12 +146,38 @@ fn script() -> Vec<(usize, Event)> {
     ]
 }
 
-fn apply(p: &mut Processor, e: Event, sets: &[Box<FirKernelSet>]) {
+/// Events for the zero-latency engine: coefficient changes (warm-up and crossfade), a newer
+/// design cutting a warm-up short, engine switches both ways, a reset during a warm-up.
+fn script_iir() -> Vec<(usize, Event)> {
+    vec![
+        (
+            10_007,
+            Event::Params(params(0.4, 0.5, 30.0, true, false, -3.0)),
+        ),
+        (15_000, Event::Kernels(5)),
+        (20_011, Event::Source(Source::Left)),
+        (30_000, Event::Kernels(6)),
+        (33_000, Event::Kernels(4)),
+        (60_000, Event::Kernels(0)),
+        (61_000, Event::Monitor(Monitor::Reference)),
+        (80_000, Event::Kernels(5)),
+        (85_000, Event::Reset),
+        (
+            100_000,
+            Event::Params(params(0.9, 1.0, -45.0, false, true, 2.0)),
+        ),
+        (120_000, Event::Kernels(6)),
+        (130_000, Event::Monitor(Monitor::Stereo)),
+        (150_000, Event::Kernels(1)),
+    ]
+}
+
+fn apply(p: &mut Processor, e: Event, sets: &[DesignSpec]) {
     match e {
         Event::Params(a) => p.set_params(a),
         Event::Source(s) => p.set_source(s),
         Event::Monitor(m) => p.set_monitor(m),
-        Event::Kernels(k) => p.submit(sets[k].clone()),
+        Event::Kernels(k) => p.submit(sets[k].design()),
         Event::Reset => p.reset(),
     }
 }
@@ -138,6 +187,7 @@ fn apply(p: &mut Processor, e: Event, sets: &[Box<FirKernelSet>]) {
 fn run(
     l: &[f64],
     r: &[f64],
+    initial: usize,
     events: &[(usize, Event)],
     split: Split,
     f32_path: bool,
@@ -145,7 +195,7 @@ fn run(
     let sets = designs();
     let mut p = Processor::new(
         ProcessorConfig::new(FS),
-        sets[0].clone(),
+        sets[initial].design(),
         AutoParams::default(),
         Source::Mid,
         Monitor::Stereo,
@@ -240,10 +290,10 @@ fn row12_output_independent_of_host_block_size() {
     ];
     for f32_path in [false, true] {
         let path = if f32_path { "f32" } else { "f64" };
-        let reference = run(&l, &r, &events, Split::Single, f32_path);
+        let reference = run(&l, &r, 0, &events, Split::Single, f32_path);
         assert!(max_abs(&reference.0) > 0.1, "reference output is silent");
         for split in splits {
-            let (count, worst) = compare(&reference, &run(&l, &r, &events, split, f32_path));
+            let (count, worst) = compare(&reference, &run(&l, &r, 0, &events, split, f32_path));
             row.case(
                 format!("events, {path}, {} (max |Δ| {worst:.1e})", split.label()),
                 count as f64,
@@ -258,14 +308,14 @@ fn row12_output_independent_of_host_block_size() {
     let r = white_noise(n, 6, 0.5);
     for f32_path in [false, true] {
         let path = if f32_path { "f32" } else { "f64" };
-        let reference = run(&l, &r, &[], Split::Single, f32_path);
+        let reference = run(&l, &r, 0, &[], Split::Single, f32_path);
         for split in [
             Split::Fixed(1),
             Split::Random { seed: 7, max: 8192 },
             Split::Fixed(65_537),
             Split::Fixed(1 << 19),
         ] {
-            let (count, worst) = compare(&reference, &run(&l, &r, &[], split, f32_path));
+            let (count, worst) = compare(&reference, &run(&l, &r, 0, &[], split, f32_path));
             row.case(
                 format!(
                     "2^20 samples, one call vs {}, {path} (max |Δ| {worst:.1e})",
@@ -275,6 +325,71 @@ fn row12_output_independent_of_host_block_size() {
                 0.0,
             );
         }
+    }
+    row.finish();
+}
+
+#[test]
+fn row12_iir_output_independent_of_host_block_size() {
+    let mut row = Row::new(
+        12,
+        "row12_host_blocks_iir",
+        "IIR",
+        "Host block sizes",
+        "As the linear-phase case, starting with the zero-latency engine: coefficient changes          with warm-up and crossfade, a newer design cutting a warm-up short, engine switches in          both directions, a reset during a warm-up, source and monitor changes; and 2^20 samples          without events in one call against host block sizes 1, random and large",
+        "identical output (number of differing samples = 0)",
+        "samples",
+    );
+    let n = 200_000;
+    let l: Vec<f64> = band_noise(n, FS, 20.0, 400.0, 7, 0.5)
+        .iter()
+        .zip(sine(n, FS, 45.0, 0.3, 0.0))
+        .map(|(a, b)| a + b)
+        .collect();
+    let r = band_noise(n, FS, 20.0, 400.0, 8, 0.5);
+    let events = script_iir();
+    for f32_path in [false, true] {
+        let path = if f32_path { "f32" } else { "f64" };
+        let reference = run(&l, &r, 4, &events, Split::Single, f32_path);
+        assert!(max_abs(&reference.0) > 0.1, "reference output is silent");
+        for split in [
+            Split::Fixed(1),
+            Split::Random { seed: 9, max: 64 },
+            Split::Random {
+                seed: 10,
+                max: 4096,
+            },
+            Split::Fixed(257),
+        ] {
+            let (count, worst) = compare(&reference, &run(&l, &r, 4, &events, split, f32_path));
+            row.case(
+                format!("events, {path}, {} (max |Δ| {worst:.1e})", split.label()),
+                count as f64,
+                0.0,
+            );
+        }
+    }
+    let n = 1 << 20;
+    let l = white_noise(n, 11, 0.5);
+    let r = white_noise(n, 12, 0.5);
+    let reference = run(&l, &r, 4, &[], Split::Single, true);
+    for split in [
+        Split::Fixed(1),
+        Split::Random {
+            seed: 13,
+            max: 8192,
+        },
+        Split::Fixed(1 << 19),
+    ] {
+        let (count, worst) = compare(&reference, &run(&l, &r, 4, &[], split, true));
+        row.case(
+            format!(
+                "2^20 samples, one call vs {}, f32 (max |Δ| {worst:.1e})",
+                split.label()
+            ),
+            count as f64,
+            0.0,
+        );
     }
     row.finish();
 }

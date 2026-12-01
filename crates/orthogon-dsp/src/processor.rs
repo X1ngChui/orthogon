@@ -544,8 +544,8 @@ impl Processor {
             }
         }
         for i in 0..len {
-            b.a_l[i] *= b.og[i];
-            b.a_r[i] *= b.og[i];
+            b.a_l[i] = flush(b.a_l[i] * b.og[i]);
+            b.a_r[i] = flush(b.a_r[i] * b.og[i]);
         }
         self.fir.advance(len);
         self.iir.advance();
@@ -746,6 +746,16 @@ fn render(
         Engine::LinearPhase => fir.render(v.slot, v.source, v.monitor, g, out_l, out_r),
         Engine::ZeroLatency => iir.render(v.slot, v.source, v.monitor, g, out_l, out_r),
     }
+}
+
+/// Output samples below this magnitude (−400 dBFS) are set to zero: the zero-latency engine's
+/// `±1e-30` anti-denormal dither must not reach the host, where it could appear as subnormal
+/// `f32` values; silent input then gives exactly zero output after the tail for both engines.
+pub const OUTPUT_FLUSH: f64 = 1e-20;
+
+#[inline]
+fn flush(x: f64) -> f64 {
+    if x.abs() < OUTPUT_FLUSH { 0.0 } else { x }
 }
 
 #[inline]

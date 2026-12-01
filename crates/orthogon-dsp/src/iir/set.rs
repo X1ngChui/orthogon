@@ -32,12 +32,10 @@ pub struct IirSpec {
     pub focus: FocusSpec,
 }
 
-/// Decay used for the reported tail: the slowest mode falls by 120 dB.
+/// Decay used for the reported tail: the slowest pole's mode falls by 120 dB.
 const TAIL_DECAY: f64 = 1e-6;
 /// Decay used for the warm-up of a new set before its crossfade: 80 dB.
 const WARMUP_DECAY: f64 = 1e-4;
-/// Margin for cascaded (repeated) poles, whose envelope decays more slowly than `r^n`.
-const MULTIPLICITY_MARGIN: f64 = 1.5;
 
 /// A complete coefficient set.
 #[derive(Clone, Debug)]
@@ -81,7 +79,9 @@ impl IirSet {
             }
         }
         let r = pair.max_pole_radius().max(profile.max_pole_radius());
-        let decay_len = |level: f64| (MULTIPLICITY_MARGIN * level.ln() / r.ln()).ceil() as usize;
+        // Samples for the slowest pole (radius r) to decay to `level`; the verification checks
+        // that the actual responses are within it (tail: row 13, warm-up: row 16).
+        let decay_len = |level: f64| (level.ln() / r.ln()).ceil() as usize;
         Self {
             spec: *spec,
             pair,
@@ -97,8 +97,7 @@ impl IirSet {
         0
     }
 
-    /// Tail length in samples: the slowest mode of any section decays by 120 dB (with a margin
-    /// for repeated poles).
+    /// Tail length in samples: the slowest pole of any section decays by 120 dB.
     pub fn tail(&self) -> usize {
         self.tail
     }

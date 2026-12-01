@@ -51,9 +51,12 @@ enum Split {
 
 /// Runs a fresh instance over the input (with the automation if `automate`), cutting host blocks
 /// per `split`.
-fn run(l: &[f32], r: &[f32], split: Split, automate: bool) -> (Vec<f32>, Vec<f32>) {
+fn run(l: &[f32], r: &[f32], split: Split, automate: bool, iir: bool) -> (Vec<f32>, Vec<f32>) {
     let n = l.len();
     let mut inst = Instance::new();
+    if iir {
+        assert!(inst.load(&zero_latency_state()));
+    }
     inst.activate(FS, n as u32);
     let events = if automate {
         automation(&inst)
@@ -103,9 +106,10 @@ fn row12_clap_output_independent_of_host_block_size() {
         "row12_host_blocks_clap",
         "plug-in",
         "Host block sizes",
-        "The plug-in through its CLAP entry point, with sample-accurate automation of every \
-         automatable parameter and of bypass at fixed positions; host block size 1, random sizes \
-         (1–64, 1–4096), 4095 and 65 536 samples, against the whole signal in one call",
+        "The plug-in through its CLAP entry point, both engines, with sample-accurate automation \
+         of every automatable parameter and of bypass at fixed positions; host block size 1, \
+         random sizes (1–64, 1–4096), 4095 and 65 536 samples, against the whole signal in one \
+         call",
         "identical output (number of differing samples = 0)",
         "samples",
     );
@@ -116,39 +120,46 @@ fn row12_clap_output_independent_of_host_block_size() {
         .map(|(i, v)| v + 0.3 * (2.0 * std::f32::consts::PI * 45.0 * i as f32 / 48_000.0).sin())
         .collect();
     let r = noise(n, 2, 0.5);
-    let reference = run(&l, &r, Split::Single, true);
-    assert!(
-        reference.0.iter().any(|v| v.abs() > 0.1),
-        "reference is silent"
-    );
-    // The automation must reach the DSP, or identical outputs would prove nothing.
-    let static_params = run(&l, &r, Split::Single, false);
-    let changed = reference
-        .0
-        .iter()
-        .zip(&static_params.0)
-        .filter(|(a, b)| a != b)
-        .count();
-    assert!(
-        changed > n / 2,
-        "automation had no effect ({changed} samples changed)"
-    );
-    for split in [
-        Split::Fixed(1),
-        Split::Random(3, 64),
-        Split::Random(4, 4096),
-        Split::Fixed(4095),
-        Split::Fixed(65_536),
-    ] {
-        let out = run(&l, &r, split, true);
-        let differ = reference
+    for iir in [false, true] {
+        let engine = if iir { "zero latency" } else { "linear phase" };
+        let reference = run(&l, &r, Split::Single, true, iir);
+        assert!(
+            reference.0.iter().any(|v| v.abs() > 0.1),
+            "reference is silent"
+        );
+        // The automation must reach the DSP, or identical outputs would prove nothing.
+        let static_params = run(&l, &r, Split::Single, false, iir);
+        let changed = reference
             .0
             .iter()
-            .zip(&out.0)
-            .chain(reference.1.iter().zip(&out.1))
+            .zip(&static_params.0)
             .filter(|(a, b)| a != b)
             .count();
-        row.case(format!("{split:?} vs one call"), differ as f64, 0.0);
+        assert!(
+            changed > n / 2,
+            "automation had no effect ({changed} samples changed)"
+        );
+        for split in [
+            Split::Fixed(1),
+            Split::Random(3, 64),
+            Split::Random(4, 4096),
+            Split::Fixed(4095),
+            Split::Fixed(65_536),
+        ] {
+            let out = run(&l, &r, split, true, iir);
+            let differ = reference
+                .0
+                .iter()
+                .zip(&out.0)
+                .chain(reference.1.iter().zip(&out.1))
+                .filter(|(a, b)| a != b)
+                .count();
+            row.case(
+                format!("{engine}: {split:?} vs one call"),
+                differ as f64,
+                0.0,
+            );
+        }
     }
     row.finish();
 }
@@ -230,13 +241,46 @@ fn row13_clap_reports_latency_and_tail() {
         (inst.tail() as f64 - set.tail() as f64).abs(),
         0.0,
     );
+
+    // The zero-latency engine: no latency; tail = 120 dB decay of the slowest pole.
+    let settings = Settings {
+        engine: orthogon_dsp::Engine::ZeroLatency,
+        ..Settings::default()
+    };
+    let iir = match settings.design_spec(FS) {
+        orthogon_dsp::DesignSpec::Iir(spec) => orthogon_dsp::IirSet::design(&spec),
+        other => panic!("expected a zero-latency design, got {other:?}"),
+    };
+    let mut inst = Instance::new();
+    assert!(inst.load(&zero_latency_state()));
+    inst.activate(FS, 8192);
+    inst.process(&burst, &burst, &mut o.0, &mut o.1, &[], None);
+    row.case(
+        "zero latency: reported latency",
+        f64::from(inst.latency()),
+        0.0,
+    );
+    row.case(
+        "zero latency: |reported tail − 120 dB decay length|",
+        (inst.tail() as f64 - iir.tail() as f64).abs(),
+        0.0,
+    );
     row.finish();
 }
 
+/// Default state with the zero-latency engine selected.
+fn zero_latency_state() -> Vec<u8> {
+    golden_state(&[("engine", r#"{"string":"zero-latency"}"#)], Some(1))
+}
+
 /// Feeds noise while playing, then applies `event` and feeds silence; returns the number of
-/// non-zero output samples in the first `latency` samples after the event.
-fn after_event(event: &str) -> usize {
+/// non-zero output samples in the first `latency` samples after the event (100 ms for the
+/// zero-latency engine, whose stale audio would be its filters' ringing).
+fn after_event(event: &str, iir: bool) -> usize {
     let mut inst = Instance::new();
+    if iir {
+        assert!(inst.load(&zero_latency_state()));
+    }
     inst.activate(FS, 4096);
     let block = 500; // 48 blocks per 0.5 s loop
     let loop_end = 24_000usize;
@@ -272,7 +316,10 @@ fn after_event(event: &str) -> usize {
         }
         _ => unreachable!(),
     };
-    let latency = inst.latency() as usize;
+    let latency = match inst.latency() as usize {
+        0 => 4800,
+        l => l,
+    };
     let zeros = vec![0.0f32; block];
     let mut nonzero = 0;
     let mut done = 0;
@@ -300,25 +347,28 @@ fn row14_clap_resets_on_host_reset_and_transport_changes() {
         "Reset",
         "The plug-in through its CLAP entry point: noise while playing, then silence after a host \
          reset, a playback start, a stop, a jump, a loop wrap, or continuous playback; count \
-         non-zero samples during one latency after the event",
+         non-zero samples during one latency (zero latency: 100 ms) after the event; both engines",
         "0 after reset, start, stop and jump; audio continues after a loop wrap and in continuous \
          playback (measured: 1 if silent)",
         "samples",
     );
-    for event in ["host reset", "start", "stop", "jump"] {
-        row.case(
-            format!("{event}: non-zero samples after the event"),
-            after_event(event) as f64,
-            0.0,
-        );
-    }
-    for event in ["loop wrap", "continue"] {
-        let silent = after_event(event) == 0;
-        row.case(
-            format!("{event}: output silent (stale-audio reset fired)"),
-            f64::from(u8::from(silent)),
-            0.0,
-        );
+    for iir in [false, true] {
+        let engine = if iir { "zero latency" } else { "linear phase" };
+        for event in ["host reset", "start", "stop", "jump"] {
+            row.case(
+                format!("{engine}, {event}: non-zero samples after the event"),
+                after_event(event, iir) as f64,
+                0.0,
+            );
+        }
+        for event in ["loop wrap", "continue"] {
+            let silent = after_event(event, iir) == 0;
+            row.case(
+                format!("{engine}, {event}: output silent (stale-audio reset fired)"),
+                f64::from(u8::from(silent)),
+                0.0,
+            );
+        }
     }
     row.finish();
 }
@@ -370,6 +420,10 @@ const DEFAULT_PARAMS: &[(&str, &str)] = &[
     ("output_gain", r#"{"f32":0.0}"#),
     ("source", r#"{"string":"mid"}"#),
     ("width", r#"{"f32":100.0}"#),
+    ("engine", r#"{"string":"linear-phase"}"#),
+    ("iir_edge", r#"{"f32":10.0}"#),
+    ("iir_auto_order", r#"{"bool":true}"#),
+    ("iir_order", r#"{"i32":12}"#),
 ];
 
 /// Parses the JSON part of a saved state.
@@ -506,6 +560,10 @@ fn structural_changes_on_the_audio_thread_do_not_allocate() {
     let mut inst = Instance::new();
     inst.activate(FS, 1024);
     let structural: Vec<(u32, u32)> = [
+        ("Engine", 1),
+        ("Accuracy edge (zero latency)", 0),
+        ("IIR order auto", 1),
+        ("IIR order", 10),
         ("Accuracy edge (linear phase)", 0),
         ("FIR tolerance", 3),
         ("Focus", 1),
