@@ -37,12 +37,16 @@ impl Kernels {
     /// The best level supported by the running CPU, as chosen by the library. Detection is
     /// cached by the library; construct this once (off the audio thread) and pass it around.
     pub fn detect() -> Self {
-        Self { level: Level::new() }
+        Self {
+            level: Level::new(),
+        }
     }
 
     /// The baseline level of the target (SSE2 on x86-64), for tests and comparisons.
     pub fn baseline() -> Self {
-        Self { level: Level::baseline() }
+        Self {
+            level: Level::baseline(),
+        }
     }
 
     /// An explicit level.
@@ -57,9 +61,17 @@ impl Kernels {
 
     /// `acc += x · h` over split complex slices of equal length (a multiple of [`PAD`]).
     #[inline]
-    pub fn cmac(&self, acc_re: &mut [f64], acc_im: &mut [f64], x_re: &[f64], x_im: &[f64], h_re: &[f64], h_im: &[f64]) {
+    pub fn cmac(
+        &self,
+        acc_re: &mut [f64],
+        acc_im: &mut [f64],
+        x_re: &[f64],
+        x_im: &[f64],
+        h_re: &[f64],
+        h_im: &[f64],
+    ) {
         let n = acc_re.len();
-        assert!(n % PAD == 0 && acc_im.len() == n && x_re.len() == n && x_im.len() == n);
+        assert!(n.is_multiple_of(PAD) && acc_im.len() == n && x_re.len() == n && x_im.len() == n);
         assert!(h_re.len() == n && h_im.len() == n);
         dispatch!(self.level, simd => cmac_impl(simd, acc_re, acc_im, x_re, x_im, h_re, h_im));
     }
@@ -79,7 +91,7 @@ impl Kernels {
         h_im: &[f64],
     ) {
         let n = acc_re.len();
-        assert!(n % PAD == 0 && acc_im.len() == n && x1_re.len() == n && x1_im.len() == n);
+        assert!(n.is_multiple_of(PAD) && acc_im.len() == n && x1_re.len() == n && x1_im.len() == n);
         assert!(x2_re.len() == n && x2_im.len() == n && h_re.len() == n && h_im.len() == n);
         dispatch!(self.level, simd => cmac2_impl(simd, acc_re, acc_im, x1_re, x1_im, x2_re, x2_im, sign, h_re, h_im));
     }
@@ -171,7 +183,8 @@ mod tests {
         for k in [Kernels::detect(), Kernels::baseline()] {
             for trial in 0..20u64 {
                 let v = |o: u64| noise(trial * 10 + o, n);
-                let (xr, xi, x2r, x2i, hr, hi, a0r, a0i) = (v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8));
+                let (xr, xi, x2r, x2i, hr, hi, a0r, a0i) =
+                    (v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8));
                 let (mut ar, mut ai) = (a0r.clone(), a0i.clone());
                 let (mut br, mut bi) = (a0r.clone(), a0i.clone());
                 k.cmac(&mut ar, &mut ai, &xr, &xi, &hr, &hi);
@@ -181,10 +194,26 @@ mod tests {
                 k.cmac2(&mut cr, &mut ci, &xr, &xi, &x2r, &x2i, -1.0, &hr, &hi);
                 scalar::cmac2(&mut dr, &mut di, &xr, &xi, &x2r, &x2i, -1.0, &hr, &hi);
                 for i in 0..n {
-                    assert!((ar[i] - br[i]).abs() <= 1e-14 * 3.0, "{:?} cmac re", k.level());
-                    assert!((ai[i] - bi[i]).abs() <= 1e-14 * 3.0, "{:?} cmac im", k.level());
-                    assert!((cr[i] - dr[i]).abs() <= 1e-14 * 5.0, "{:?} cmac2 re", k.level());
-                    assert!((ci[i] - di[i]).abs() <= 1e-14 * 5.0, "{:?} cmac2 im", k.level());
+                    assert!(
+                        (ar[i] - br[i]).abs() <= 1e-14 * 3.0,
+                        "{:?} cmac re",
+                        k.level()
+                    );
+                    assert!(
+                        (ai[i] - bi[i]).abs() <= 1e-14 * 3.0,
+                        "{:?} cmac im",
+                        k.level()
+                    );
+                    assert!(
+                        (cr[i] - dr[i]).abs() <= 1e-14 * 5.0,
+                        "{:?} cmac2 re",
+                        k.level()
+                    );
+                    assert!(
+                        (ci[i] - di[i]).abs() <= 1e-14 * 5.0,
+                        "{:?} cmac2 im",
+                        k.level()
+                    );
                 }
             }
         }

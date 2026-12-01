@@ -80,13 +80,21 @@ impl HilbertDesign {
     pub fn with_constant(fs: f64, fe: f64, tol: FirTolerance, c: f64) -> Self {
         assert!(fs > 0.0 && fe > 0.0 && fe < fs / 4.0);
         let d = (c * fs / fe).ceil() as usize;
-        Self { n: 2 * d + 1, d, beta: tol.beta() }
+        Self {
+            n: 2 * d + 1,
+            d,
+            beta: tol.beta(),
+        }
     }
 
     /// Design with an explicit length.
     pub fn with_length(n: usize, beta: f64) -> Self {
         assert!(n % 2 == 1, "Type-III kernels have odd length");
-        Self { n, d: (n - 1) / 2, beta }
+        Self {
+            n,
+            d: (n - 1) / 2,
+            beta,
+        }
     }
 
     /// Kernel taps `h_N[n] = w_β[n]·h[n − D]` with `h[k] = 2/(πk)` for odd `k`, 0 otherwise.
@@ -98,7 +106,11 @@ impl HilbertDesign {
         (0..self.n as isize)
             .map(|i| {
                 let k = i - d;
-                if k % 2 == 0 { 0.0 } else { w[i as usize] * (2.0 / (PI * k as f64)) }
+                if k % 2 == 0 {
+                    0.0
+                } else {
+                    w[i as usize] * (2.0 / (PI * k as f64))
+                }
             })
             .collect()
     }
@@ -108,14 +120,19 @@ impl HilbertDesign {
 /// `H(ω) = −j·e^{−jωD}·A(ω)`: `A(ω) = 2·Σ_{k=1..D} h[D+k]·sin(ωk)`.
 pub fn antisymmetric_amplitude(h: &[f64], omega: f64) -> f64 {
     let d = (h.len() - 1) / 2;
-    2.0 * (1..=d).map(|k| h[d + k] * (omega * k as f64).sin()).sum::<f64>()
+    2.0 * (1..=d)
+        .map(|k| h[d + k] * (omega * k as f64).sin())
+        .sum::<f64>()
 }
 
 /// Real amplitude `α(ω)` of a symmetric kernel about `D`, defined by `H(ω) = e^{−jωD}·α(ω)`:
 /// `α(ω) = h[D] + 2·Σ_{k=1..D} h[D+k]·cos(ωk)`.
 pub fn symmetric_amplitude(h: &[f64], omega: f64) -> f64 {
     let d = (h.len() - 1) / 2;
-    h[d] + 2.0 * (1..=d).map(|k| h[d + k] * (omega * k as f64).cos()).sum::<f64>()
+    h[d] + 2.0
+        * (1..=d)
+            .map(|k| h[d + k] * (omega * k as f64).cos())
+            .sum::<f64>()
 }
 
 /// Worst amplitude error `max |A(ω) − 1|` of an antisymmetric kernel over `[fe, fs/2 − fe]`,

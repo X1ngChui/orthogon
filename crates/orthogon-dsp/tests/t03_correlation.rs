@@ -37,7 +37,8 @@ fn row03_fir_correlation() {
                 for sigma in [-1.0, 1.0] {
                     let th = theta_deg.to_radians();
                     let g = Trajectories::constant(n, th, lambda, 0.0, sigma, 0.0);
-                    let (l, r) = run_engine(set.clone(), simd, Source::Mid, Monitor::Stereo, &x, &x, &g);
+                    let (l, r) =
+                        run_engine(set.clone(), simd, Source::Mid, Monitor::Stereo, &x, &x, &g);
                     let rho = pearson(&l[skip..], &r[skip..]);
                     row.case(
                         format!("seed {seed}, θ = {theta_deg}°, λ = {lambda}, σ = {sigma}"),

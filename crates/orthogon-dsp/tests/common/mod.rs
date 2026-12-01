@@ -80,7 +80,9 @@ pub fn band_noise(n: usize, fs: f64, f_lo: f64, f_hi: f64, seed: u64, peak: f64)
 
 /// Sine `amp·sin(2πft + phase)`.
 pub fn sine(n: usize, fs: f64, f: f64, amp: f64, phase: f64) -> Vec<f64> {
-    (0..n).map(|i| amp * (2.0 * PI * f * i as f64 / fs + phase).sin()).collect()
+    (0..n)
+        .map(|i| amp * (2.0 * PI * f * i as f64 / fs + phase).sin())
+        .collect()
 }
 
 /// Logarithmic sine sweep from `f0` to `f1` over `n` samples.
@@ -137,7 +139,9 @@ pub fn sine_amplitude(x: &[f64], fs: f64, f: f64) -> f64 {
 
 fn solve3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> [f64; 3] {
     for col in 0..3 {
-        let piv = (col..3).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs())).unwrap();
+        let piv = (col..3)
+            .max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))
+            .unwrap();
         a.swap(col, piv);
         b.swap(col, piv);
         for row in col + 1..3 {
@@ -171,10 +175,38 @@ pub fn spectrum(x: &[f64], n: usize) -> Vec<Complex<f64>> {
 pub fn focus_cases() -> Vec<(&'static str, FocusSpec)> {
     vec![
         ("focus off", FocusSpec::OFF),
-        ("LR4 30-250 Hz", FocusSpec { low_hz: Some(30.0), high_hz: Some(250.0), slope: FocusSlope::Db24 }),
-        ("LR2 30-250 Hz", FocusSpec { low_hz: Some(30.0), high_hz: Some(250.0), slope: FocusSlope::Db12 }),
-        ("LR4 low 40 Hz only", FocusSpec { low_hz: Some(40.0), high_hz: None, slope: FocusSlope::Db24 }),
-        ("LR4 high 120 Hz only", FocusSpec { low_hz: None, high_hz: Some(120.0), slope: FocusSlope::Db24 }),
+        (
+            "LR4 30-250 Hz",
+            FocusSpec {
+                low_hz: Some(30.0),
+                high_hz: Some(250.0),
+                slope: FocusSlope::Db24,
+            },
+        ),
+        (
+            "LR2 30-250 Hz",
+            FocusSpec {
+                low_hz: Some(30.0),
+                high_hz: Some(250.0),
+                slope: FocusSlope::Db12,
+            },
+        ),
+        (
+            "LR4 low 40 Hz only",
+            FocusSpec {
+                low_hz: Some(40.0),
+                high_hz: None,
+                slope: FocusSlope::Db24,
+            },
+        ),
+        (
+            "LR4 high 120 Hz only",
+            FocusSpec {
+                low_hz: None,
+                high_hz: Some(120.0),
+                slope: FocusSlope::Db24,
+            },
+        ),
     ]
 }
 
@@ -224,7 +256,13 @@ pub fn run_engine(
     g: &Trajectories,
 ) -> (Vec<f64>, Vec<f64>) {
     let max_len = set.hilbert.n;
-    let mut e = FirEngine::new(FirEngineConfig { block_size: B, max_kernel_len: max_len }, simd);
+    let mut e = FirEngine::new(
+        FirEngineConfig {
+            block_size: B,
+            max_kernel_len: max_len,
+        },
+        simd,
+    );
     e.install(0, set);
     let n = l.len();
     let (mut ol, mut or) = (vec![0.0; n], vec![0.0; n]);

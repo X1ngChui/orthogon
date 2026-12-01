@@ -36,7 +36,15 @@ fn measure(set: &FirKernelSet, f0: f64, theta: f64, lambda: f64, sigma: f64) -> 
     let n = skip + FS as usize;
     let x = sine(n, FS, f0, AMP, 0.1);
     let g = Trajectories::constant(n, theta, lambda, 0.0, sigma, 0.0);
-    let (l, r) = run_engine(Box::new(set.clone()), Kernels::detect(), Source::Mid, Monitor::Stereo, &x, &x, &g);
+    let (l, r) = run_engine(
+        Box::new(set.clone()),
+        Kernels::detect(),
+        Source::Mid,
+        Monitor::Stereo,
+        &x,
+        &x,
+        &g,
+    );
     let m: Vec<f64> = l.iter().zip(&r).map(|(a, b)| 0.5 * (a + b)).collect();
     let (al, ar, am) = (
         sine_amplitude(&l[skip..], FS, f0),
@@ -57,9 +65,10 @@ fn realised(set: &FirKernelSet, f0: f64, theta: f64, lambda: f64) -> (f64, f64, 
     let (gm, gs) = gains(theta, lambda);
     let (m, s) = match &set.taps_focus {
         None => (gm, gs * antisymmetric_amplitude(&set.taps_h, w)),
-        Some((a, b)) => {
-            ((1.0 + (gm - 1.0) * symmetric_amplitude(a, w)).abs(), gs * antisymmetric_amplitude(b, w).abs())
-        }
+        Some((a, b)) => (
+            (1.0 + (gm - 1.0) * symmetric_amplitude(a, w)).abs(),
+            gs * antisymmetric_amplitude(b, w).abs(),
+        ),
     };
     let p = m * m + s * s;
     (db(m), 10.0 * p.log10(), 10.0 * p.log10())
@@ -89,10 +98,30 @@ fn rows04_10_fir_levels() {
     );
     let fcases = focus_cases();
     let configs = [
-        ("tol 0.1 dB, focus off, realised formula", FirTolerance::Db0p1, fcases[0].1, false),
-        ("tol 0.1 dB, LR4 30-250, realised formula", FirTolerance::Db0p1, fcases[1].1, false),
-        ("tol 0.1 dB, LR2 30-250, realised formula", FirTolerance::Db0p1, fcases[2].1, false),
-        ("tol 0.01 dB, focus off, ideal formula", FirTolerance::Db0p01, FocusSpec::OFF, true),
+        (
+            "tol 0.1 dB, focus off, realised formula",
+            FirTolerance::Db0p1,
+            fcases[0].1,
+            false,
+        ),
+        (
+            "tol 0.1 dB, LR4 30-250, realised formula",
+            FirTolerance::Db0p1,
+            fcases[1].1,
+            false,
+        ),
+        (
+            "tol 0.1 dB, LR2 30-250, realised formula",
+            FirTolerance::Db0p1,
+            fcases[2].1,
+            false,
+        ),
+        (
+            "tol 0.01 dB, focus off, ideal formula",
+            FirTolerance::Db0p01,
+            FocusSpec::OFF,
+            true,
+        ),
     ];
     for (cname, tol, focus, ideal) in configs {
         let set = kernel_set(FS, 20.0, tol, focus);
@@ -108,9 +137,13 @@ fn rows04_10_fir_levels() {
                         realised(&set, f0, th, lambda)
                     };
                     let cfg = format!("{cname}, f = {f0} Hz, θ = {theta_deg}°, λ = {lambda}");
-                    let d4 = (m.mono_db - mono_ref).abs().max((m.stereo_db - stereo_ref).abs());
+                    let d4 = (m.mono_db - mono_ref)
+                        .abs()
+                        .max((m.stereo_db - stereo_ref).abs());
                     r4.case(cfg.clone(), d4, 0.01);
-                    let d10 = (m.left_db - chan_ref).abs().max((m.right_db - chan_ref).abs());
+                    let d10 = (m.left_db - chan_ref)
+                        .abs()
+                        .max((m.right_db - chan_ref).abs());
                     r10.case(cfg, d10, 0.01);
                 }
             }

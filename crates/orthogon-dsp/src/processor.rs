@@ -141,7 +141,10 @@ impl Processor {
         monitor: Monitor,
     ) -> Self {
         let mut engine = FirEngine::new(
-            FirEngineConfig { block_size: cfg.block_size, max_kernel_len: cfg.max_kernel_len },
+            FirEngineConfig {
+                block_size: cfg.block_size,
+                max_kernel_len: cfg.max_kernel_len,
+            },
             cfg.simd,
         );
         engine.install(0, initial);
@@ -151,7 +154,11 @@ impl Processor {
             fs: cfg.sample_rate,
             engine,
             fade_len: len as usize,
-            active: Voice { slot: 0, source, monitor },
+            active: Voice {
+                slot: 0,
+                source,
+                monitor,
+            },
             fade: Fade::None,
             pending_kernels: None,
             pending_source: None,
@@ -182,7 +189,8 @@ impl Processor {
         self.lambda.set_target(p.level_law);
         self.phi.set_target(p.mono_phase_deg.to_radians());
         self.sigma.set_target(p.orientation.sigma());
-        self.kappa.set_target(if p.keep_input_side { 1.0 } else { 0.0 });
+        self.kappa
+            .set_target(if p.keep_input_side { 1.0 } else { 0.0 });
         self.out_db.set_target(p.output_gain_db);
     }
 
@@ -226,7 +234,9 @@ impl Processor {
 
     /// The kernel set currently producing the output.
     pub fn active_set(&self) -> &FirKernelSet {
-        self.engine.kernel_set(self.active.slot).expect("active slot holds a kernel set")
+        self.engine
+            .kernel_set(self.active.slot)
+            .expect("active slot holds a kernel set")
     }
 
     /// Current source.
@@ -331,12 +341,26 @@ impl Processor {
             kappa: &b.kappa[..len],
         };
         let v = self.active;
-        self.engine.render(v.slot, v.source, v.monitor, &g, &mut b.a_l[..len], &mut b.a_r[..len]);
+        self.engine.render(
+            v.slot,
+            v.source,
+            v.monitor,
+            &g,
+            &mut b.a_l[..len],
+            &mut b.a_r[..len],
+        );
         let fl = self.fade_len as f64;
         match self.fade {
             Fade::None => {}
             Fade::Cross { to, pos } => {
-                self.engine.render(to.slot, to.source, to.monitor, &g, &mut b.b_l[..len], &mut b.b_r[..len]);
+                self.engine.render(
+                    to.slot,
+                    to.source,
+                    to.monitor,
+                    &g,
+                    &mut b.b_l[..len],
+                    &mut b.b_r[..len],
+                );
                 for i in 0..len {
                     let t = (pos + i + 1) as f64 / fl;
                     b.a_l[i] = (1.0 - t) * b.a_l[i] + t * b.b_l[i];
@@ -404,7 +428,9 @@ impl Processor {
 
     fn target_voice_source(&self) -> Source {
         match self.fade {
-            Fade::Cross { to, .. } | Fade::Out { to, .. } => self.pending_source.unwrap_or(to.source),
+            Fade::Cross { to, .. } | Fade::Out { to, .. } => {
+                self.pending_source.unwrap_or(to.source)
+            }
             _ => self.pending_source.unwrap_or(self.active.source),
         }
     }
@@ -442,8 +468,15 @@ impl Processor {
             return;
         }
         let same_latency = self.engine.kernel_set(to.slot).map(|s| s.latency())
-            == self.engine.kernel_set(self.active.slot).map(|s| s.latency());
-        self.fade = if same_latency { Fade::Cross { to, pos: 0 } } else { Fade::Out { to, pos: 0 } };
+            == self
+                .engine
+                .kernel_set(self.active.slot)
+                .map(|s| s.latency());
+        self.fade = if same_latency {
+            Fade::Cross { to, pos: 0 }
+        } else {
+            Fade::Out { to, pos: 0 }
+        };
     }
 
     fn advance_fade(&mut self, len: usize) {
@@ -466,11 +499,10 @@ impl Processor {
     }
 
     fn switch_to(&mut self, to: Voice) {
-        if to.slot != self.active.slot {
-            if let Some(old) = self.engine.take(self.active.slot) {
+        if to.slot != self.active.slot
+            && let Some(old) = self.engine.take(self.active.slot) {
                 self.retire(old);
             }
-        }
         self.active = to;
     }
 

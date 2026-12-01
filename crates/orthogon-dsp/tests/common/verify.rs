@@ -39,7 +39,15 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn new(row: u32, id: &str, engine: &str, property: &str, test: &str, criterion: &str, unit: &str) -> Self {
+    pub fn new(
+        row: u32,
+        id: &str,
+        engine: &str,
+        property: &str,
+        test: &str,
+        criterion: &str,
+        unit: &str,
+    ) -> Self {
         Self {
             row,
             id: id.to_string(),
@@ -55,13 +63,20 @@ impl Row {
     /// Records a case; returns whether it passed.
     pub fn case(&mut self, config: impl Into<String>, measured: f64, limit: f64) -> bool {
         let pass = measured <= limit && measured.is_finite();
-        self.cases.push(Case { config: config.into(), measured, limit, pass });
+        self.cases.push(Case {
+            config: config.into(),
+            measured,
+            limit,
+            pass,
+        });
         pass
     }
 
     /// Worst case (largest `measured / limit`).
     pub fn worst(&self) -> Option<&Case> {
-        self.cases.iter().max_by(|a, b| (a.measured / a.limit).total_cmp(&(b.measured / b.limit)))
+        self.cases
+            .iter()
+            .max_by(|a, b| (a.measured / a.limit).total_cmp(&(b.measured / b.limit)))
     }
 
     /// Writes the record (if requested) and asserts that every case passed.

@@ -31,5 +31,10 @@ use design::{FirTolerance, HilbertDesign};
 /// Longest FIR kernel the parameter ranges allow at `sample_rate`
 /// (accuracy edge 5 Hz, tolerance 0.01 dB). Engines are sized for it.
 pub fn max_fir_length(sample_rate: f64) -> usize {
-    HilbertDesign::new(sample_rate, params::ACCURACY_EDGE_MIN_HZ, FirTolerance::Db0p01).n
+    HilbertDesign::new(
+        sample_rate,
+        params::ACCURACY_EDGE_MIN_HZ,
+        FirTolerance::Db0p01,
+    )
+    .n
 }

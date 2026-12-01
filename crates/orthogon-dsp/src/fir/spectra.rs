@@ -18,7 +18,12 @@ pub struct SplitRows {
 impl SplitRows {
     /// All-zero storage.
     pub fn zeros(rows: usize, stride: usize) -> Self {
-        Self { re: vec![0.0; rows * stride], im: vec![0.0; rows * stride], rows, stride }
+        Self {
+            re: vec![0.0; rows * stride],
+            im: vec![0.0; rows * stride],
+            rows,
+            stride,
+        }
     }
 
     /// Number of rows.
@@ -42,7 +47,10 @@ impl SplitRows {
     #[inline]
     pub fn row_mut(&mut self, r: usize) -> (&mut [f64], &mut [f64]) {
         let s = r * self.stride;
-        (&mut self.re[s..s + self.stride], &mut self.im[s..s + self.stride])
+        (
+            &mut self.re[s..s + self.stride],
+            &mut self.im[s..s + self.stride],
+        )
     }
 
     /// Set every value to zero.
@@ -67,7 +75,10 @@ pub struct BlockFft {
 
 impl fmt::Debug for BlockFft {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("BlockFft").field("b", &self.b).field("stride", &self.stride).finish()
+        f.debug_struct("BlockFft")
+            .field("b", &self.b)
+            .field("stride", &self.stride)
+            .finish()
     }
 }
 

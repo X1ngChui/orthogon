@@ -12,7 +12,8 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use orthogon_dsp::design::{FirTolerance, FocusSlope, FocusSpec};
 use orthogon_dsp::simd::{Kernels, padded, scalar};
 use orthogon_dsp::{
-    AutoParams, FirDesignSpec, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source,
+    AutoParams, FirDesignSpec, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig,
+    Source,
 };
 use std::hint::black_box;
 
@@ -40,13 +41,22 @@ fn bench_cmac(c: &mut Criterion) {
         let h_re = noise(n * parts, 3);
         let h_im = noise(n * parts, 4);
         g.throughput(Throughput::Elements((n * parts) as u64));
-        for (label, k) in [("scalar", None), ("detected", Some(Kernels::detect())), ("baseline", Some(Kernels::baseline()))] {
+        for (label, k) in [
+            ("scalar", None),
+            ("detected", Some(Kernels::detect())),
+            ("baseline", Some(Kernels::baseline())),
+        ] {
             let (mut ar, mut ai) = (vec![0.0; n], vec![0.0; n]);
             g.bench_function(BenchmarkId::new(label, parts), |b| {
                 b.iter(|| {
                     for p in 0..parts {
                         let r = p * n..(p + 1) * n;
-                        let (xr, xi, hr, hi) = (&x_re[r.clone()], &x_im[r.clone()], &h_re[r.clone()], &h_im[r]);
+                        let (xr, xi, hr, hi) = (
+                            &x_re[r.clone()],
+                            &x_im[r.clone()],
+                            &h_re[r.clone()],
+                            &h_im[r],
+                        );
                         match k {
                             Some(k) => k.cmac(&mut ar, &mut ai, xr, xi, hr, hi),
                             None => scalar::cmac(&mut ar, &mut ai, xr, xi, hr, hi),
@@ -61,8 +71,20 @@ fn bench_cmac(c: &mut Criterion) {
 }
 
 /// Named processor configurations: (name, fs, fe, tolerance, focus, params, stereo input).
-fn configs() -> Vec<(&'static str, f64, f64, FirTolerance, FocusSpec, AutoParams, bool)> {
-    let lr4 = FocusSpec { low_hz: Some(30.0), high_hz: Some(250.0), slope: FocusSlope::Db24 };
+fn configs() -> Vec<(
+    &'static str,
+    f64,
+    f64,
+    FirTolerance,
+    FocusSpec,
+    AutoParams,
+    bool,
+)> {
+    let lr4 = FocusSpec {
+        low_hz: Some(30.0),
+        high_hz: Some(250.0),
+        slope: FocusSlope::Db24,
+    };
     let full = AutoParams {
         width: 0.8,
         level_law: 0.5,
@@ -72,11 +94,51 @@ fn configs() -> Vec<(&'static str, f64, f64, FirTolerance, FocusSpec, AutoParams
         output_gain_db: 0.0,
     };
     vec![
-        ("default_48k", 48_000.0, 20.0, FirTolerance::Db0p1, FocusSpec::OFF, AutoParams::default(), false),
-        ("focus_48k", 48_000.0, 20.0, FirTolerance::Db0p1, lr4, AutoParams::default(), false),
-        ("all_kernels_48k", 48_000.0, 20.0, FirTolerance::Db0p1, lr4, full, true),
-        ("worst_192k_default_params", 192_000.0, 5.0, FirTolerance::Db0p01, FocusSpec::OFF, AutoParams::default(), false),
-        ("worst_192k_all_kernels", 192_000.0, 5.0, FirTolerance::Db0p01, lr4, full, true),
+        (
+            "default_48k",
+            48_000.0,
+            20.0,
+            FirTolerance::Db0p1,
+            FocusSpec::OFF,
+            AutoParams::default(),
+            false,
+        ),
+        (
+            "focus_48k",
+            48_000.0,
+            20.0,
+            FirTolerance::Db0p1,
+            lr4,
+            AutoParams::default(),
+            false,
+        ),
+        (
+            "all_kernels_48k",
+            48_000.0,
+            20.0,
+            FirTolerance::Db0p1,
+            lr4,
+            full,
+            true,
+        ),
+        (
+            "worst_192k_default_params",
+            192_000.0,
+            5.0,
+            FirTolerance::Db0p01,
+            FocusSpec::OFF,
+            AutoParams::default(),
+            false,
+        ),
+        (
+            "worst_192k_all_kernels",
+            192_000.0,
+            5.0,
+            FirTolerance::Db0p01,
+            lr4,
+            full,
+            true,
+        ),
     ]
 }
 
@@ -93,7 +155,13 @@ fn bench_fir(c: &mut Criterion) {
         });
         let l: Vec<f64> = noise(FRAMES, 7);
         let r: Vec<f64> = if stereo { noise(FRAMES, 8) } else { l.clone() };
-        let mut p = Processor::new(ProcessorConfig::new(fs), Box::new(set.clone()), params, Source::Mid, Monitor::Stereo);
+        let mut p = Processor::new(
+            ProcessorConfig::new(fs),
+            Box::new(set.clone()),
+            params,
+            Source::Mid,
+            Monitor::Stereo,
+        );
         let (mut ol, mut or) = (vec![0.0; FRAMES], vec![0.0; FRAMES]);
         // Warm up past the start-up so every partition holds data.
         for _ in 0..(set.hilbert.n / FRAMES + 2) {

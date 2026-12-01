@@ -15,7 +15,13 @@ pub struct LinearSmoother {
 impl LinearSmoother {
     /// Smoother at rest at `value`, ramping over `len` samples (at least 1).
     pub fn new(value: f64, len: u32) -> Self {
-        Self { current: value, target: value, step: 0.0, remaining: 0, len: len.max(1) }
+        Self {
+            current: value,
+            target: value,
+            step: 0.0,
+            remaining: 0,
+            len: len.max(1),
+        }
     }
 
     /// Starts a ramp to `target` (no-op if already at rest there).
@@ -53,10 +59,14 @@ impl LinearSmoother {
 
     /// Advances one sample and returns the new value.
     #[inline]
-    pub fn next(&mut self) -> f64 {
+    pub fn advance(&mut self) -> f64 {
         if self.remaining > 0 {
             self.remaining -= 1;
-            self.current = if self.remaining == 0 { self.target } else { self.current + self.step };
+            self.current = if self.remaining == 0 {
+                self.target
+            } else {
+                self.current + self.step
+            };
         }
         self.current
     }
@@ -68,7 +78,7 @@ impl LinearSmoother {
             return;
         }
         for v in out.iter_mut() {
-            *v = self.next();
+            *v = self.advance();
         }
     }
 }
@@ -81,13 +91,13 @@ mod tests {
     fn ramp_is_linear_and_exact_at_end() {
         let mut s = LinearSmoother::new(0.0, 4);
         s.set_target(1.0);
-        let v: Vec<f64> = (0..6).map(|_| s.next()).collect();
+        let v: Vec<f64> = (0..6).map(|_| s.advance()).collect();
         assert_eq!(v, vec![0.25, 0.5, 0.75, 1.0, 1.0, 1.0]);
         // Retarget mid-ramp: a full-length ramp from the current value.
         s.set_target(0.0);
-        s.next();
+        s.advance();
         s.set_target(1.0);
-        let w: Vec<f64> = (0..4).map(|_| s.next()).collect();
+        let w: Vec<f64> = (0..4).map(|_| s.advance()).collect();
         assert_eq!(*w.last().unwrap(), 1.0);
         assert!(s.is_settled());
     }

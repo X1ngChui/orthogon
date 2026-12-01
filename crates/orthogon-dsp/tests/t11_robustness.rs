@@ -9,7 +9,9 @@ mod common;
 use common::verify::Row;
 use common::*;
 use orthogon_dsp::design::{FirTolerance, FocusSlope, FocusSpec};
-use orthogon_dsp::{AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source};
+use orthogon_dsp::{
+    AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source,
+};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -59,7 +61,9 @@ fn audio_thread<R>(f: impl FnOnce() -> R) -> (R, usize) {
 }
 
 fn bad_samples(x: &[f32]) -> usize {
-    x.iter().filter(|v| !v.is_finite() || v.is_subnormal()).count()
+    x.iter()
+        .filter(|v| !v.is_finite() || v.is_subnormal())
+        .count()
 }
 
 #[test]
@@ -80,8 +84,17 @@ fn row11_fir_robustness() {
     let cfg = ProcessorConfig::new(FS);
 
     // (a) Silence after a burst.
-    let mut p = Processor::new(cfg, set.clone(), AutoParams::default(), Source::Mid, Monitor::Stereo);
-    let burst: Vec<f32> = white_noise(FS as usize, 1, 1.0).iter().map(|&v| v as f32).collect();
+    let mut p = Processor::new(
+        cfg,
+        set.clone(),
+        AutoParams::default(),
+        Source::Mid,
+        Monitor::Stereo,
+    );
+    let burst: Vec<f32> = white_noise(FS as usize, 1, 1.0)
+        .iter()
+        .map(|&v| v as f32)
+        .collect();
     let (mut l, mut r) = (burst.clone(), burst.clone());
     let ((), a1) = audio_thread(|| p.process_f32_in_place(&mut l, &mut r));
     let mut bad = bad_samples(&l) + bad_samples(&r);
@@ -100,14 +113,34 @@ fn row11_fir_robustness() {
             nonzero_tail += zl.iter().chain(&zr).filter(|v| **v != 0.0).count();
         }
     }
-    row.case("(a) burst + 60 s silence: NaN/Inf/subnormal samples", bad as f64, 0.0);
-    row.case("(a) non-zero samples after the kernel span", nonzero_tail as f64, 0.0);
+    row.case(
+        "(a) burst + 60 s silence: NaN/Inf/subnormal samples",
+        bad as f64,
+        0.0,
+    );
+    row.case(
+        "(a) non-zero samples after the kernel span",
+        nonzero_tail as f64,
+        0.0,
+    );
     row.case("(a) allocation events", allocs as f64, 0.0);
 
     // (b) Non-finite input.
-    let mut p = Processor::new(cfg, set.clone(), AutoParams::default(), Source::Mid, Monitor::Stereo);
-    let mut x: Vec<f32> = white_noise(FS as usize, 2, 0.5).iter().map(|&v| v as f32).collect();
-    for (i, v) in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX].into_iter().enumerate() {
+    let mut p = Processor::new(
+        cfg,
+        set.clone(),
+        AutoParams::default(),
+        Source::Mid,
+        Monitor::Stereo,
+    );
+    let mut x: Vec<f32> = white_noise(FS as usize, 2, 0.5)
+        .iter()
+        .map(|&v| v as f32)
+        .collect();
+    for (i, v) in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX]
+        .into_iter()
+        .enumerate()
+    {
         x[1000 + 7919 * i] = v;
     }
     let (mut l, mut r) = (x.clone(), x.clone());
@@ -120,16 +153,54 @@ fn row11_fir_robustness() {
     // (c) Structural changes under load.
     let designs: Vec<Box<FirKernelSet>> = [
         (20.0, FirTolerance::Db0p1, FocusSpec::OFF),
-        (20.0, FirTolerance::Db0p1, FocusSpec { low_hz: Some(30.0), high_hz: Some(250.0), slope: FocusSlope::Db24 }),
-        (20.0, FirTolerance::Db0p1, FocusSpec { low_hz: Some(45.0), high_hz: Some(400.0), slope: FocusSlope::Db12 }),
+        (
+            20.0,
+            FirTolerance::Db0p1,
+            FocusSpec {
+                low_hz: Some(30.0),
+                high_hz: Some(250.0),
+                slope: FocusSlope::Db24,
+            },
+        ),
+        (
+            20.0,
+            FirTolerance::Db0p1,
+            FocusSpec {
+                low_hz: Some(45.0),
+                high_hz: Some(400.0),
+                slope: FocusSlope::Db12,
+            },
+        ),
         (10.0, FirTolerance::Db0p01, FocusSpec::OFF),
-        (60.0, FirTolerance::Db1, FocusSpec { low_hz: None, high_hz: Some(150.0), slope: FocusSlope::Db24 }),
-        (5.0, FirTolerance::Db0p01, FocusSpec { low_hz: Some(15.0), high_hz: Some(90.0), slope: FocusSlope::Db24 }),
+        (
+            60.0,
+            FirTolerance::Db1,
+            FocusSpec {
+                low_hz: None,
+                high_hz: Some(150.0),
+                slope: FocusSlope::Db24,
+            },
+        ),
+        (
+            5.0,
+            FirTolerance::Db0p01,
+            FocusSpec {
+                low_hz: Some(15.0),
+                high_hz: Some(90.0),
+                slope: FocusSlope::Db24,
+            },
+        ),
     ]
     .iter()
     .map(|&(fe, tol, focus)| kernel_set(FS, fe, tol, focus))
     .collect();
-    let mut p = Processor::new(cfg, set.clone(), AutoParams::default(), Source::Mid, Monitor::Stereo);
+    let mut p = Processor::new(
+        cfg,
+        set.clone(),
+        AutoParams::default(),
+        Source::Mid,
+        Monitor::Stereo,
+    );
     let n = 30 * FS as usize;
     let xl: Vec<f32> = white_noise(n, 3, 0.8).iter().map(|&v| v as f32).collect();
     let xr: Vec<f32> = white_noise(n, 4, 0.8).iter().map(|&v| v as f32).collect();
@@ -149,14 +220,23 @@ fn row11_fir_robustness() {
             width: rng.uniform(),
             level_law: rng.uniform(),
             mono_phase_deg: rng.range(-180.0, 180.0),
-            orientation: if rng.uniform() < 0.5 { Orientation::LeftLeads } else { Orientation::RightLeads },
+            orientation: if rng.uniform() < 0.5 {
+                Orientation::LeftLeads
+            } else {
+                Orientation::RightLeads
+            },
             keep_input_side: rng.uniform() < 0.5,
             output_gain_db: rng.range(-24.0, 12.0),
         };
         let structural = rng.uniform();
         let next = if structural < 0.04 { pool.pop() } else { None };
         let source = [Source::Mid, Source::Left, Source::Right][rng.below(3)];
-        let monitor = [Monitor::Stereo, Monitor::Mono, Monitor::Side, Monitor::Reference][rng.below(4)];
+        let monitor = [
+            Monitor::Stereo,
+            Monitor::Mono,
+            Monitor::Side,
+            Monitor::Reference,
+        ][rng.below(4)];
         let ((), a) = audio_thread(|| {
             p.set_params(params);
             if let Some(k) = next {
@@ -180,9 +260,16 @@ fn row11_fir_robustness() {
         i += len;
     }
     let bad = bad_samples(&l) + bad_samples(&r);
-    row.case(format!("(c) {changes} structural changes: NaN/Inf/subnormal samples"), bad as f64, 0.0);
+    row.case(
+        format!("(c) {changes} structural changes: NaN/Inf/subnormal samples"),
+        bad as f64,
+        0.0,
+    );
     row.case("(c) allocation events", allocs as f64, 0.0);
-    assert!(changes > 50, "the stress test made too few structural changes");
+    assert!(
+        changes > 50,
+        "the stress test made too few structural changes"
+    );
     drop(graveyard);
     row.finish();
 }

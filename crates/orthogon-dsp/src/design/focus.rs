@@ -58,7 +58,11 @@ fn warp(f: f64, fs: f64) -> f64 {
 
 impl FocusSpec {
     /// Focus disabled.
-    pub const OFF: FocusSpec = FocusSpec { low_hz: None, high_hz: None, slope: FocusSlope::Db24 };
+    pub const OFF: FocusSpec = FocusSpec {
+        low_hz: None,
+        high_hz: None,
+        slope: FocusSlope::Db24,
+    };
 
     /// Whether any edge is on.
     pub fn is_on(&self) -> bool {
@@ -68,9 +72,10 @@ impl FocusSpec {
     /// The edges actually used by the design: `f_H` is raised to at least `MIN_EDGE_RATIO·f_L`.
     pub fn effective(&self) -> FocusSpec {
         match (self.low_hz, self.high_hz) {
-            (Some(l), Some(h)) if h < MIN_EDGE_RATIO * l => {
-                FocusSpec { high_hz: Some(MIN_EDGE_RATIO * l), ..*self }
-            }
+            (Some(l), Some(h)) if h < MIN_EDGE_RATIO * l => FocusSpec {
+                high_hz: Some(MIN_EDGE_RATIO * l),
+                ..*self
+            },
             _ => *self,
         }
     }
@@ -104,11 +109,23 @@ impl FocusSpec {
                 let (tl, th) = (warp(fl, fs), warp(fh, fs));
                 let r = (th / tl).powi(p);
                 let v = r / (1.0 + r);
-                FocusPeak { freq_hz: fs / PI * (tl * th).sqrt().atan(), value: v * v }
+                FocusPeak {
+                    freq_hz: fs / PI * (tl * th).sqrt().atan(),
+                    value: v * v,
+                }
             }
-            (Some(_), None) => FocusPeak { freq_hz: fs / 2.0, value: 1.0 },
-            (None, Some(_)) => FocusPeak { freq_hz: 0.0, value: 1.0 },
-            (None, None) => FocusPeak { freq_hz: 0.0, value: 1.0 },
+            (Some(_), None) => FocusPeak {
+                freq_hz: fs / 2.0,
+                value: 1.0,
+            },
+            (None, Some(_)) => FocusPeak {
+                freq_hz: 0.0,
+                value: 1.0,
+            },
+            (None, None) => FocusPeak {
+                freq_hz: 0.0,
+                value: 1.0,
+            },
         }
     }
 
@@ -165,8 +182,10 @@ pub fn focus_kernels(spec: &FocusSpec, fs: f64, n: usize, beta: f64) -> FocusKer
     let mut ta = vec![0.0; lf];
     let mut tb = vec![0.0; lf];
     let mut scratch = inv.make_scratch_vec();
-    inv.process_with_scratch(&mut spec_a, &mut ta, &mut scratch).expect("inverse FFT (a)");
-    inv.process_with_scratch(&mut spec_b, &mut tb, &mut scratch).expect("inverse FFT (b)");
+    inv.process_with_scratch(&mut spec_a, &mut ta, &mut scratch)
+        .expect("inverse FFT (a)");
+    inv.process_with_scratch(&mut spec_b, &mut tb, &mut scratch)
+        .expect("inverse FFT (b)");
 
     let win = kaiser_window(n, beta);
     let scale = 1.0 / lf as f64;
@@ -198,7 +217,11 @@ mod tests {
     const FS: f64 = 48_000.0;
 
     fn spec(slope: FocusSlope) -> FocusSpec {
-        FocusSpec { low_hz: Some(30.0), high_hz: Some(250.0), slope }
+        FocusSpec {
+            low_hz: Some(30.0),
+            high_hz: Some(250.0),
+            slope,
+        }
     }
 
     #[test]

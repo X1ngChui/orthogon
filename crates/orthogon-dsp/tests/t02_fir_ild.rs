@@ -37,9 +37,23 @@ fn row02_fir_ild() {
             for theta_deg in [0.0f64, 30.0, 60.0, 90.0] {
                 for lambda in [0.0, 0.5, 1.0] {
                     for sigma in [-1.0, 1.0] {
-                        let g = Trajectories::constant(len, theta_deg.to_radians(), lambda, 0.0, sigma, 0.0);
-                        let (l, r) =
-                            run_engine(set.clone(), simd, Source::Mid, Monitor::Stereo, &imp, &imp, &g);
+                        let g = Trajectories::constant(
+                            len,
+                            theta_deg.to_radians(),
+                            lambda,
+                            0.0,
+                            sigma,
+                            0.0,
+                        );
+                        let (l, r) = run_engine(
+                            set.clone(),
+                            simd,
+                            Source::Mid,
+                            Monitor::Stereo,
+                            &imp,
+                            &imp,
+                            &g,
+                        );
                         let (sl, sr) = (spectrum(&l, nfft), spectrum(&r, nfft));
                         let worst = (1..nfft / 2)
                             .map(|k| (20.0 * (sl[k].norm() / sr[k].norm()).log10()).abs())

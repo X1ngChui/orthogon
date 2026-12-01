@@ -2,7 +2,9 @@
 //! Designed off the audio thread and handed to the engine as a `Box`.
 
 use super::spectra::{BlockFft, SplitRows};
-use crate::design::{FirTolerance, FocusKernels, FocusPeak, FocusSpec, HilbertDesign, focus_kernels};
+use crate::design::{
+    FirTolerance, FocusKernels, FocusPeak, FocusSpec, HilbertDesign, focus_kernels,
+};
 
 /// Structural parameters of a linear-phase kernel set.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,7 +63,17 @@ impl FirKernelSet {
             None => (None, None),
         };
         let partitions = h.rows();
-        Self { spec: *spec, hilbert, focus_peak, taps_h, taps_focus, h, a, b, partitions }
+        Self {
+            spec: *spec,
+            hilbert,
+            focus_peak,
+            taps_h,
+            taps_focus,
+            h,
+            a,
+            b,
+            partitions,
+        }
     }
 
     /// Kernel delay `D` in samples.

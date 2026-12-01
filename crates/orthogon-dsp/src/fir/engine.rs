@@ -142,9 +142,18 @@ impl FirEngine {
     /// Installs a kernel set in `slot` and returns the previous occupant (to be dropped off the
     /// audio thread). Moving a `Box` does not allocate.
     pub fn install(&mut self, slot: usize, set: Box<FirKernelSet>) -> Option<Box<FirKernelSet>> {
-        assert_eq!(set.spec.block_size, self.b, "kernel set designed for a different block size");
-        assert!(set.partitions() <= self.cap, "kernel longer than the engine was sized for");
-        assert!(set.latency() + self.b <= self.hcap, "delay exceeds the history buffer");
+        assert_eq!(
+            set.spec.block_size, self.b,
+            "kernel set designed for a different block size"
+        );
+        assert!(
+            set.partitions() <= self.cap,
+            "kernel longer than the engine was sized for"
+        );
+        assert!(
+            set.latency() + self.b <= self.hcap,
+            "delay exceeds the history buffer"
+        );
         self.invalidate_slot(slot);
         self.slots[slot].replace(set)
     }
@@ -205,7 +214,10 @@ impl FirEngine {
     /// The last `len` ingested samples of each input channel, delayed by `delay` samples.
     fn delayed(&self, delay: usize, len: usize) -> (&[f64], &[f64]) {
         let start = (self.hw + 2 * self.hcap - len - delay) % self.hcap;
-        (&self.hist_l[start..start + len], &self.hist_r[start..start + len])
+        (
+            &self.hist_l[start..start + len],
+            &self.hist_r[start..start + len],
+        )
     }
 
     fn boundary(&mut self) {
@@ -253,14 +265,34 @@ impl FirEngine {
             let (mr, mi) = self.fdl_m.row(row);
             let (sr, si) = self.fdl_s.row(row);
             match input {
-                Input::Mid => self.simd.cmac(&mut self.acc_re, &mut self.acc_im, mr, mi, hr, hi),
-                Input::Side => self.simd.cmac(&mut self.acc_re, &mut self.acc_im, sr, si, hr, hi),
-                Input::Left => {
-                    self.simd.cmac2(&mut self.acc_re, &mut self.acc_im, mr, mi, sr, si, 1.0, hr, hi)
-                }
-                Input::Right => {
-                    self.simd.cmac2(&mut self.acc_re, &mut self.acc_im, mr, mi, sr, si, -1.0, hr, hi)
-                }
+                Input::Mid => self
+                    .simd
+                    .cmac(&mut self.acc_re, &mut self.acc_im, mr, mi, hr, hi),
+                Input::Side => self
+                    .simd
+                    .cmac(&mut self.acc_re, &mut self.acc_im, sr, si, hr, hi),
+                Input::Left => self.simd.cmac2(
+                    &mut self.acc_re,
+                    &mut self.acc_im,
+                    mr,
+                    mi,
+                    sr,
+                    si,
+                    1.0,
+                    hr,
+                    hi,
+                ),
+                Input::Right => self.simd.cmac2(
+                    &mut self.acc_re,
+                    &mut self.acc_im,
+                    mr,
+                    mi,
+                    sr,
+                    si,
+                    -1.0,
+                    hr,
+                    hi,
+                ),
             }
         }
         let out = &mut self.cache[e * self.b..(e + 1) * self.b];
@@ -312,7 +344,11 @@ impl FirEngine {
                 any(&|i| g.s[i] != 0.0),
             )
         } else {
-            (false, false, any(&|i| g.gm[i] * g.s[i] != 0.0 || g.sgs[i] * g.c[i] != 0.0))
+            (
+                false,
+                false,
+                any(&|i| g.gm[i] * g.s[i] != 0.0 || g.sgs[i] * g.c[i] != 0.0),
+            )
         };
         let need_hs = any(&|i| g.kappa[i] * g.s[i] != 0.0);
         let x_in = match source {
@@ -354,7 +390,10 @@ impl FirEngine {
                     sgs * (c * cb[i] - s * ca[i]) + k * (c * sd + s * chs[i]),
                 )
             } else {
-                (gm * (c * xd + s * ch[i]), sgs * (c * ch[i] - s * xd) + k * (c * sd + s * chs[i]))
+                (
+                    gm * (c * xd + s * ch[i]),
+                    sgs * (c * ch[i] - s * xd) + k * (c * sd + s * chs[i]),
+                )
             };
             let (l, r) = match monitor {
                 Monitor::Stereo => (m + side, m - side),

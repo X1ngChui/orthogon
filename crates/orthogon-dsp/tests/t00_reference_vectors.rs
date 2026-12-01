@@ -6,24 +6,35 @@ mod common;
 
 use common::Rand;
 use orthogon_dsp::design::{
-    FirTolerance, FocusSlope, FocusSpec, HilbertDesign, antisymmetric_amplitude, focus_kernels, kaiser_window,
-    max_amplitude_error,
+    FirTolerance, FocusSlope, FocusSpec, HilbertDesign, antisymmetric_amplitude, focus_kernels,
+    kaiser_window, max_amplitude_error,
 };
 use serde_json::Value;
 use std::f64::consts::PI;
 
 fn vectors() -> Value {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/vectors/spec_reference.json"))
-        .expect("reference vectors");
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/vectors/spec_reference.json"
+    ))
+    .expect("reference vectors");
     serde_json::from_str(&text).expect("valid JSON")
 }
 
 fn f64s(v: &Value) -> Vec<f64> {
-    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect()
 }
 
 fn usizes(v: &Value) -> Vec<usize> {
-    v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect()
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_u64().unwrap() as usize)
+        .collect()
 }
 
 #[test]
@@ -32,7 +43,11 @@ fn kaiser_matches_numpy() {
         let n = case["n"].as_u64().unwrap() as usize;
         let w = kaiser_window(n, case["beta"].as_f64().unwrap());
         for (i, wr) in usizes(&case["idx"]).into_iter().zip(f64s(&case["w"])) {
-            assert!((w[i] - wr).abs() <= 1e-14, "n = {n}, i = {i}: {} vs {wr}", w[i]);
+            assert!(
+                (w[i] - wr).abs() <= 1e-14,
+                "n = {n}, i = {i}: {} vs {wr}",
+                w[i]
+            );
         }
     }
 }
@@ -41,9 +56,18 @@ fn kaiser_matches_numpy() {
 fn table1_reproduced() {
     for case in vectors()["table1"].as_array().unwrap() {
         let db = case["tol_db"].as_f64().unwrap();
-        let tol = FirTolerance::ALL.into_iter().find(|t| t.db() == db).unwrap();
-        assert!((tol.beta() - case["beta"].as_f64().unwrap()).abs() < 1e-12, "β at {db} dB");
-        assert!(case["ok_at_n"].as_bool().unwrap(), "reference N meets its tolerance");
+        let tol = FirTolerance::ALL
+            .into_iter()
+            .find(|t| t.db() == db)
+            .unwrap();
+        assert!(
+            (tol.beta() - case["beta"].as_f64().unwrap()).abs() < 1e-12,
+            "β at {db} dB"
+        );
+        assert!(
+            case["ok_at_n"].as_bool().unwrap(),
+            "reference N meets its tolerance"
+        );
         // Our own worst-case evaluation agrees that the reference length meets the tolerance.
         let n = case["n"].as_u64().unwrap() as usize;
         let h = HilbertDesign::with_length(n, tol.beta()).taps();
@@ -85,9 +109,21 @@ fn focus_shape_and_kernels_match_reference() {
     let n = v["n"].as_u64().unwrap() as usize;
     let k = focus_kernels(&spec, 48_000.0, n, v["beta"].as_f64().unwrap());
     let scale = k.peak.value;
-    for ((i, ar), br) in usizes(&v["idx"]).into_iter().zip(f64s(&v["a"])).zip(f64s(&v["b"])) {
-        assert!((k.a[i] * scale - ar).abs() <= 1e-12, "a[{i}]: {} vs {ar}", k.a[i] * scale);
-        assert!((k.b[i] * scale - br).abs() <= 1e-12, "b[{i}]: {} vs {br}", k.b[i] * scale);
+    for ((i, ar), br) in usizes(&v["idx"])
+        .into_iter()
+        .zip(f64s(&v["a"]))
+        .zip(f64s(&v["b"]))
+    {
+        assert!(
+            (k.a[i] * scale - ar).abs() <= 1e-12,
+            "a[{i}]: {} vs {ar}",
+            k.a[i] * scale
+        );
+        assert!(
+            (k.b[i] * scale - br).abs() <= 1e-12,
+            "b[{i}]: {} vs {br}",
+            k.b[i] * scale
+        );
     }
 }
 

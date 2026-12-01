@@ -28,18 +28,32 @@ fn row09_fir_latency() {
                 let d_tot = set.latency();
                 let expect = set.hilbert.d + B;
                 for lambda in [0.0, 0.5, 1.0] {
-                    let params = AutoParams { level_law: lambda, ..AutoParams::default() };
-                    let mut p =
-                        Processor::new(ProcessorConfig::new(FS), set.clone(), params, Source::Mid, Monitor::Mono);
+                    let params = AutoParams {
+                        level_law: lambda,
+                        ..AutoParams::default()
+                    };
+                    let mut p = Processor::new(
+                        ProcessorConfig::new(FS),
+                        set.clone(),
+                        params,
+                        Source::Mid,
+                        Monitor::Mono,
+                    );
                     let len = d_tot + set.hilbert.n + B;
                     let mut imp = vec![0.0; len];
                     imp[0] = 1.0;
                     let (mut ol, mut or) = (vec![0.0; len], vec![0.0; len]);
                     p.process(&imp, &imp, &mut ol, &mut or);
-                    let peak = (0..len).max_by(|&a, &b| ol[a].abs().total_cmp(&ol[b].abs())).unwrap();
+                    let peak = (0..len)
+                        .max_by(|&a, &b| ol[a].abs().total_cmp(&ol[b].abs()))
+                        .unwrap();
                     let err = (peak as f64 - expect as f64).abs()
                         + (p.latency_samples() as f64 - expect as f64).abs();
-                    row.case(format!("tol {} dB, fe = {fe} Hz, {fname}, λ = {lambda}", tol.db()), err, 0.0);
+                    row.case(
+                        format!("tol {} dB, fe = {fe} Hz, {fname}, λ = {lambda}", tol.db()),
+                        err,
+                        0.0,
+                    );
                 }
             }
         }

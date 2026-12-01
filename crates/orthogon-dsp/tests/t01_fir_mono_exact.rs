@@ -18,7 +18,10 @@ const LIMIT: f64 = 1.0 / (1u64 << 22) as f64;
 fn signals(n: usize) -> Vec<(&'static str, Vec<f64>)> {
     vec![
         ("white noise", white_noise(n, 11, 0.9)),
-        ("band noise 30-250 Hz", band_noise(n, FS, 30.0, 250.0, 12, 0.9)),
+        (
+            "band noise 30-250 Hz",
+            band_noise(n, FS, 30.0, 250.0, 12, 0.9),
+        ),
         ("sweep 5-2000 Hz", log_sweep(n, FS, 5.0, 2000.0, 0.9)),
         ("two-tone 40+55 Hz", two_tone(n, FS)),
     ]
@@ -69,9 +72,21 @@ fn row01_fir_mono_exact() {
                     g.sgs[i] = sigma * (0.5 * theta).tan();
                     g.kappa[i] = rng.uniform();
                 }
-                let (l, r) = run_engine(set.clone(), simd, Source::Mid, Monitor::Stereo, l_in, r_in, &g);
+                let (l, r) = run_engine(
+                    set.clone(),
+                    simd,
+                    Source::Mid,
+                    Monitor::Stereo,
+                    l_in,
+                    r_in,
+                    &g,
+                );
                 let e = mono_error(&l, &r, src_ref, d_tot);
-                row.case(format!("engine, {fname}, {sname}, {input}, per-sample random θ, σ, κ"), e, LIMIT);
+                row.case(
+                    format!("engine, {fname}, {sname}, {input}, per-sample random θ, σ, κ"),
+                    e,
+                    LIMIT,
+                );
             }
         }
 
@@ -84,8 +99,10 @@ fn row01_fir_mono_exact() {
             Source::Mid,
             Monitor::Stereo,
         );
-        let (mut l32, mut r32): (Vec<f32>, Vec<f32>) =
-            (x.iter().map(|&v| v as f32).collect(), x.iter().map(|&v| v as f32).collect());
+        let (mut l32, mut r32): (Vec<f32>, Vec<f32>) = (
+            x.iter().map(|&v| v as f32).collect(),
+            x.iter().map(|&v| v as f32).collect(),
+        );
         let mut rng = Rand::new(3);
         let mut i = 0;
         while i < n {
@@ -94,7 +111,11 @@ fn row01_fir_mono_exact() {
                 width: rng.uniform(),
                 level_law: 0.0,
                 mono_phase_deg: 0.0,
-                orientation: if rng.uniform() < 0.5 { Orientation::LeftLeads } else { Orientation::RightLeads },
+                orientation: if rng.uniform() < 0.5 {
+                    Orientation::LeftLeads
+                } else {
+                    Orientation::RightLeads
+                },
                 keep_input_side: rng.uniform() < 0.5,
                 output_gain_db: 0.0,
             });
@@ -105,7 +126,11 @@ fn row01_fir_mono_exact() {
         let r: Vec<f64> = r32.iter().map(|&v| f64::from(v)).collect();
         assert_eq!(p.latency_samples(), d_tot);
         let e = mono_error(&l, &r, &x, d_tot);
-        row.case(format!("processor f32, {fname}, white noise, random sub-block automation"), e, LIMIT);
+        row.case(
+            format!("processor f32, {fname}, white noise, random sub-block automation"),
+            e,
+            LIMIT,
+        );
     }
     row.finish();
 }
