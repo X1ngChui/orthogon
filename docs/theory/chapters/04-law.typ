@@ -150,6 +150,34 @@ time-varying factor. All time-varying gains multiply only terms of $S$, which ca
 In the mono-locked mode the width can be automated, modulated or switched without any effect on
 the mono mix; orientation changes are implemented as a ramp of $sigma$ through 0.
 
+== A dry/wet mix is a width setting
+
+#proposition(title: [Mix])[
+Let the dry signal be aligned through the reference path, i.e. be the output of @eq:law at
+$theta = 0$ with $kappa = 1$: $M_"dry" = cal(R)_(phi_0) cal(P)_"ref" x$,
+$S_"dry" = cal(R)_(phi_0) cal(P)_"ref" S_"in"$. For $m in [0, 1]$, the mix
+$(1 - m) dot "dry" + m dot "wet"$ is the output of @eq:law with
+$ g'_M = 1 + m (g_M - 1), quad g'_S = m g_S, quad kappa' = (1 - m) + m kappa. $
++ If $lambda = 0$ and $kappa = 1$ (the defaults), the mix equals the processor at width
+  $theta' = 2 arctan(m tan(theta\/2))$ exactly, for every input, focus profile, $phi_0$ and $sigma$.
++ For $lambda > 0$, where $tilde(W) = 1$ the generated part of the mix has the effective width
+  $theta' = 2 arctan(g'_S \/ g'_M)$ and therefore the correlation, phase difference, level
+  difference and mono-minus-stereo gap of that width (@thm:law, @thm:conservation); it differs
+  from the processor at $theta'$ only in level.
+] <prop:mix>
+
+#proof[@eq:law is affine in $(g_M - 1, g_S, kappa)$, and the dry signal is the point
+$(0, 0, 1)$; the convex combination gives the stated gains. (1) With $g_M = 1$:
+$g'_M = 1 = cos^0(theta'\/2)$, $kappa' = 1$ and $g'_S = m tan(theta\/2) = tan(theta'\/2)$, which are
+the gains of @eq:gains at $(theta', lambda = 0)$. (2) By @eq:effwidth at $tilde(W) = 1$,
+$tan(Theta'\/2) = g'_S \/ g'_M = tan(theta'\/2)$, and every listed property depends on the gains only
+through $Theta$.]
+
+#decision[There is no internal dry/wet (Mix) parameter: by @prop:mix it would only duplicate
+Width (exactly so with the defaults), and with $kappa = 0$ it would re-inject the input side
+that this setting exists to remove. Width, Level law and Output gain cover everything a mix
+control could do.]
+
 == Peak levels
 
 #proposition(title: [Peaks])[

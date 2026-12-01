@@ -70,7 +70,7 @@ planning review; numbers marked *(tests)* come from the Rust test suite.
 | ID | Date | Decision | Original / reason |
 |---|---|---|---|
 | D1 | 2026-12-01 | Focus profile normalised to peak 1 (W̃ = W / W_max, closed-form peak). | Original used W, whose peak is 0.972 (LR4) / 0.797 (LR2) at 30–250 Hz, so full width never reached 90°. |
-| D2 | 2026-12-01 | With both edges on, fH ≥ 2·fL; the design raises fH to 2·fL otherwise. | Not in the original. Bounds the normalisation gain (≤ 1.56 LR4, ≤ 2.25 LR2) and with it the amplification of the FIR kernels' design error. |
+| D2 | 2026-12-01 | With both edges on, fH ≥ 2·fL; the design raises fH to 2·fL otherwise. Confirmed by the owner (2026-12-01). | Not in the original. Bounds the normalisation gain (≤ 1.56 LR4, ≤ 2.25 LR2) and with it the amplification of the FIR kernels' design error. |
 | D3 | 2026-12-01 | 12 dB/oct focus uses −HP_L (in-phase LR2 high-pass); LR2 uses first-order sections. | Original wrote HP_L·LP_H for both slopes. |
 | D4 | 2026-12-01 | Zero-latency engine: always-on LR4 high-pass at fe on the side, matching all-pass on the mid ("infrasonic guard"). | Without it, DC/infrasound is panned: ILD 1.3 dB at 5 Hz, 6.8 dB at 2 Hz, 32 dB at 0.1 Hz (fe = 10 Hz, 48 kHz, focus off). With it: max ILD 0.17 dB, width at 40 Hz 89.8°, +13 ms group delay at 20 Hz *(analysis)*. |
 | D5 | 2026-12-01 | IIR order: auto, least n with ε ≤ 0.1°; manual 6–16 kept. | Original default n = 12 gives ε = 0.194° at 96 kHz, violating the ±0.01 dB per-channel criterion. |
@@ -85,3 +85,34 @@ planning review; numbers marked *(tests)* come from the Rust test suite.
 | D14 | 2026-12-01 | `f64` throughout the DSP core; `f32` only at the host interface. Non-finite input samples replaced by zero. IIR sections carry ±1e-30 dither. | Original required f64 only for IIR state. |
 | D15 | 2026-12-01 | Plug-in framework nice-plug (=0.4.2), project licence MIT. | Upstream nih-plug: maintenance mode, egui adapter on egui 0.31 via an archived repository, VST3 bindings GPLv3. nice-plug: egui 0.37, `vst3` 0.3 (MIT/Apache) bindings; a VST3 + CLAP test plug-in builds with MSVC and its dependency tree passes the licence policy. |
 | D16 | 2026-12-01 | Vendor "Zinc", CLAP ID `com.zinc.orthogon`; all IDs and vendor strings from one constant (plug-in crate, M2). | Owner's decision. |
+| D17 | 2026-12-01 | No internal dry/wet (Mix) parameter; Width is the only control for the amount of widening. Owner's decision. | With the dry path aligned through the reference path, a mix is the same processor at a smaller width (derivation below). |
+
+## Derivations
+
+### D17 — A dry/wet mix is a width setting
+
+Notation as in the design reference (`docs/theory`, chapter "The quadrature widening law"):
+c = R_φ0·P_ref (rotation and reference path), W̃ the normalised focus profile, X the source,
+S_in the input side. The law's output with gains (gM, gS) and keep-input-side gain κ is
+
+    M = c·(X + (gM − 1)·W̃·X),    S = σ·gS·c·H·W̃·X + κ·c·S_in.
+
+The dry signal aligned through the reference path is the same processor at θ = 0 with κ = 1
+(gM = 1, gS = 0): M_dry = c·X, S_dry = c·S_in. Both outputs are affine in (gM − 1, gS, κ), so for a
+mix amount m ∈ [0, 1]
+
+    (1 − m)·dry + m·wet = law with  gM' = 1 + m·(gM − 1),  gS' = m·gS,  κ' = (1 − m) + m·κ.
+
+- **Defaults (λ = 0, κ = 1):** gM = 1, so gM' = 1, κ' = 1 and gS' = m·tan(θ/2) = tan(θ'/2). The mix
+  is *exactly* the width θ' = 2·arctan(m·tan(θ/2)), at every frequency, with focus on or off and
+  for any φ0 and σ. Example: θ = 90°, m = 0.5 gives θ' = 53.13°.
+- **λ > 0:** the mixed gains are another point of the (gM, gS) plane with effective width
+  tan(Θ'/2) = gS'·W̃ / (1 + (gM' − 1)·W̃) < tan(Θ/2). Where W̃ = 1 the generated image (correlation
+  cos Θ', phase difference, zero level difference, mono-minus-stereo gap 20·log10 cos(Θ'/2)) is that
+  of width θ' = 2·arctan(gS'/gM'); only the level differs, and level is what Level law and Output
+  gain control.
+- **κ = 0:** the mix would re-inject (1 − m)·S_in, the input side that "keep input side = off"
+  exists to remove.
+
+A Mix control therefore offers no image that Width does not, and with the defaults it is only a
+re-parametrisation of Width.
