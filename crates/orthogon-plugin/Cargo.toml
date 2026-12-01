@@ -1,0 +1,30 @@
+[package]
+name = "orthogon-plugin"
+description = "Orthogon VST3/CLAP plug-in: mono-safe quadrature (Hilbert) stereo widening for low-frequency content."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+# `cdylib` is the plug-in; `lib` lets the integration tests drive the CLAP entry point in-process.
+crate-type = ["cdylib", "lib"]
+
+[features]
+# Debug builds abort on any allocation inside the process callback (nice-plug's checker).
+assert_process_allocs = ["nice-plug/assert_process_allocs"]
+
+[dependencies]
+orthogon-dsp.workspace = true
+nice-plug.workspace = true
+rtrb.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+clap-sys.workspace = true
+rand_xoshiro.workspace = true
+
+[lints]
+workspace = true

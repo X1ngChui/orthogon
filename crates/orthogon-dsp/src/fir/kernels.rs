@@ -91,6 +91,14 @@ impl FirKernelSet {
         self.partitions
     }
 
+    /// Tail length `(P + 2)·B` in samples: once the input has been zero for this many samples,
+    /// the output is exactly zero. Output block `k` reads input blocks `k − 1 − P … k − 1`
+    /// (one block of buffering, then `P` two-block overlap-save windows, whose rounding noise
+    /// spans both halves), and the delay line is shorter (`D + B < (P + 1)·B`).
+    pub fn tail(&self) -> usize {
+        (self.partitions + 2) * self.spec.block_size
+    }
+
     /// Whether the focus band is on.
     pub fn focus_on(&self) -> bool {
         self.a.is_some()

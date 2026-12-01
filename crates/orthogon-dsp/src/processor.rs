@@ -232,6 +232,18 @@ impl Processor {
         self.active_set().latency()
     }
 
+    /// Tail length in samples to report to the host: the longest [`FirKernelSet::tail`] of the
+    /// kernel sets installed or pending. Once the input has been zero for this many samples the
+    /// output is exactly zero.
+    pub fn tail_samples(&self) -> usize {
+        (0..2)
+            .filter_map(|slot| self.engine.kernel_set(slot))
+            .chain(self.pending_kernels.as_deref())
+            .map(FirKernelSet::tail)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// The kernel set currently producing the output.
     pub fn active_set(&self) -> &FirKernelSet {
         self.engine
@@ -500,9 +512,10 @@ impl Processor {
 
     fn switch_to(&mut self, to: Voice) {
         if to.slot != self.active.slot
-            && let Some(old) = self.engine.take(self.active.slot) {
-                self.retire(old);
-            }
+            && let Some(old) = self.engine.take(self.active.slot)
+        {
+            self.retire(old);
+        }
         self.active = to;
     }
 
