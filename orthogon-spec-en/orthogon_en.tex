@@ -1,0 +1,951 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------
+%  Packages
+% ------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{placeins}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\sisetup{detect-all}
+\setlist{itemsep=2pt,topsep=4pt}
+
+% ------------------------------------------------------------------
+%  Theorem environments
+% ------------------------------------------------------------------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% ------------------------------------------------------------------
+%  Notation
+% ------------------------------------------------------------------
+\newcommand{\Hil}{\mathcal{H}}
+\newcommand{\Rot}{\mathcal{R}}
+\newcommand{\Pref}{\mathcal{P}_{\mathrm{ref}}}
+\newcommand{\Pf}{\mathcal{P}_{\mathrm{f}}}
+\newcommand{\Wop}{\mathcal{W}}
+\newcommand{\sgn}{\operatorname{sgn}}
+\renewcommand{\Re}{\operatorname{Re}}
+\renewcommand{\Im}{\operatorname{Im}}
+\newcommand{\ILD}{\operatorname{ILD}}
+\newcommand{\IPD}{\operatorname{IPD}}
+\newcommand{\ee}{\mathrm{e}}
+\newcommand{\jj}{\mathrm{j}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\abs}[1]{\left\lvert #1\right\rvert}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\conj}[1]{\overline{#1}}
+\newcommand{\fs}{f_{\mathrm{s}}}
+\newcommand{\fe}{f_{\mathrm{e}}}
+\newcommand{\gM}{g_{\mathrm{M}}}
+\newcommand{\gS}{g_{\mathrm{S}}}
+\newcommand{\Th}{\Theta}
+\newcommand{\fL}{f_{L}}
+\newcommand{\fH}{f_{H}}
+
+\title{\textbf{Orthogon}\\[6pt]
+\Large Quadrature Stereo Widening for Low-Frequency Content\\[4pt]
+\large Mathematical foundations, processor design and verification}
+\author{Design specification}
+\date{Revision 1.0 \,·\, December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+A well-known production technique widens a sub-bass by placing a signal in one channel and its Hilbert transform in the other. This yields a constant \SI{90}{\degree} inter-channel phase difference and, unlike delay-based wideners, never cancels when the stereo pair is folded to mono. This document develops the technique into a fully specified processor, named Orthogon. We first characterise, in mid/side terms, exactly which linear widening schemes keep each channel's magnitude response flat and the stereo image centred: the side signal must be in phase quadrature with the mid signal at every frequency, which singles out the Hilbert transform. We then introduce a \emph{quadrature widening law} with a width angle $\theta$, a level law $\lambda$ that distributes an unavoidable \SI{3.01}{dB} mono/stereo level discrepancy, a frequency-selective focus band, and an optional common phase rotation. For this law we prove closed-form expressions for the inter-channel correlation, the mono fold-down response, the stereo power and the inter-channel level difference. Two realisations are specified: a linear-phase FIR engine whose quadrature and mono properties are exact by symmetry, and a zero-latency polyphase-IIR engine based on elliptic half-band filters, for which we give closed-form coefficients and a verified phase-error formula. We prove a time--frequency lower bound showing that every realisation pays a delay of order $1/\fe$, where $\fe$ is the lowest accurately processed frequency. We also show that a Linkwitz--Riley focus band preserves exact quadrature in the IIR engine, while a naive band filter produces inter-channel level errors of more than \SI{30}{dB}. The document closes with a parameter specification, implementation notes and a verification plan in which every proved property becomes a test.
+\end{abstract}
+
+\tableofcontents
+
+% ==================================================================
+\section{Introduction}
+\label{sec:intro}
+% ==================================================================
+
+Low-frequency content in electronic music is normally kept mono. Club systems sum the sub band to one channel, mono playback devices are common, and the usual widening tools (Haas delays, chorus, decorrelating all-pass networks, side-channel delays) cause comb filtering or outright cancellation when folded down. Producers have nevertheless popularised a trick, demonstrated for example in a tutorial by Au5: send the sub to one channel and its Hilbert transform (a copy phase-shifted by \SI{90}{\degree} at all frequencies) to the other. Folded to mono, the two channels add with a constant \SI{90}{\degree} offset, so every frequency is attenuated by exactly the same \SI{3.01}{dB} and nothing cancels.
+
+This document turns that observation into a processor specification. The processor is named \textbf{Orthogon}: its defining property is that the side signal is \emph{orthogonal} to the mid signal (in phase quadrature) at every frequency, and the Greek \emph{orthos} (right) and \emph{g\=onia} (angle) together name the \SI{90}{\degree} angle the whole design is built around. This document aims to:
+\begin{enumerate}
+  \item explain \emph{why} the Hilbert transform is the right tool, not merely a tool that works (\cref{sec:characterisation});
+  \item define a parametrised family of processors with continuously adjustable width and level law, and prove its properties (\cref{sec:law});
+  \item specify two discrete-time realisations with quantified accuracy, latency and cost (\cref{sec:fir,sec:iir});
+  \item fix the parameters, modes and signal flow precisely enough to implement (\cref{sec:spec,sec:impl}), and give a test for every proved property (\cref{sec:verify}).
+\end{enumerate}
+
+\paragraph{Summary of the main results.}
+\begin{itemize}
+  \item \Cref{thm:characterisation}: for a linear widener with mid $M=\mathcal{A}x$ and side $S=\mathcal{B}x$, the left and right channels have equal magnitude at frequency $\omega$ for every input if and only if $S$ and $M$ are in phase quadrature at $\omega$. If the mono fold-down must also keep the input's waveform (up to a common all-pass), then $S$ is necessarily a Hilbert transform.
+  \item \Cref{thm:law}: the quadrature widening law gives correlation $\rho(\omega)=\cos\Th(\omega)$, zero inter-channel level difference, and a mono gain confined to $[\gM,1]$. For $\theta\le\SI{90}{\degree}$ the correlation is never negative and the mono loss never exceeds \SI{3.01}{dB}.
+  \item \Cref{thm:conservation}: for any stereo signal, mono level minus stereo power equals $10\log_{10}\frac{1+\rho}{2}$\,dB. Width therefore always costs this discrepancy; the level law $\lambda$ decides where it goes.
+  \item \Cref{thm:fir-exact}: in the FIR engine, symmetric mid kernels and antisymmetric side kernels give \emph{exactly} zero inter-channel level difference and (for $\lambda=0$) an exactly delayed mono fold-down, independent of any design error in the kernels.
+  \item \Cref{prop:iir-bound,prop:iir-ripple}: the polyphase IIR pair has an equiripple quadrature error $\varepsilon$ with a closed form in terms of an elliptic nome. A quadrature error $\varepsilon$ causes at most $10\log_{10}\frac{1+\sin\varepsilon}{1-\sin\varepsilon}$\,dB of inter-channel level difference and does not affect the mono fold-down at all.
+  \item \Cref{prop:uncertainty}: any real-coefficient pair of non-vanishing filters that reaches quadrature by $\fe$ must have a group-delay difference of at least $(1/4-\varepsilon/2\pi)/\fe$ somewhere below $\fe$. Latency, or dispersion, of order $1/\fe$ cannot be avoided.
+  \item \Cref{thm:lr-focus}: a Linkwitz--Riley focus band combined with its all-pass ``sum'' response in the mid path preserves exact quadrature in the IIR engine.
+\end{itemize}
+
+% ==================================================================
+\section{Preliminaries}
+\label{sec:prelim}
+% ==================================================================
+
+\subsection{Conventions}
+
+Signals are real sequences $x[n]$ sampled at rate $\fs$. The discrete-time Fourier transform (DTFT) is $X(\omega)=\sum_n x[n]\ee^{-\jj\omega n}$, with $\omega\in(-\pi,\pi]$ the normalised angular frequency; physical frequency is $f=\omega\fs/2\pi$. Because $x$ is real, $X(-\omega)=\conj{X(\omega)}$. We set $\sgn(0)=\sgn(\pi)=0$. An LTI operator $\mathcal{T}$ with frequency response $T(\omega)$ acts as $(\mathcal{T}x)^\wedge=TX$. Inner products and norms are $\ip{x}{y}=\sum_n x[n]y[n]$ and $\norm{x}^2=\ip{x}{x}$. By Parseval,
+\[\ip{x}{y}=\frac{1}{2\pi}\int_{-\pi}^{\pi}X(\omega)\conj{Y(\omega)}\,\dd\omega.\]
+The group delay of $T$ is $\tau_T(\omega)=-\frac{\dd}{\dd\omega}\arg T(\omega)$ in samples. We write $\jj=\sqrt{-1}$.
+
+\subsection{Mid/side, mono fold-down and inter-channel measures}
+
+\begin{definition}[Stereo quantities]
+\label{def:stereo}
+For a stereo pair $(L,R)$ define the mid and side signals
+\[ M=\tfrac12(L+R),\qquad S=\tfrac12(L-R),\qquad\text{so}\qquad L=M+S,\quad R=M-S. \]
+The \emph{mono fold-down} is $\tfrac12(L+R)=M$. Other conventions such as $L+R$, or a $-3$\,dB pan law, differ by a constant factor that cancels in every comparison below. Per frequency, define
+\begin{align*}
+  \text{stereo power density}\quad & P(\omega)=\tfrac12\bigl(\abs{L}^2+\abs{R}^2\bigr)=\abs{M}^2+\abs{S}^2,\\
+  \text{spectral correlation}\quad & \rho(\omega)=\frac{2\Re\bigl(L\conj{R}\bigr)}{\abs{L}^2+\abs{R}^2}=\frac{\abs{M}^2-\abs{S}^2}{\abs{M}^2+\abs{S}^2},\\
+  \text{inter-channel level difference}\quad & \ILD(\omega)=20\log_{10}\frac{\abs{L(\omega)}}{\abs{R(\omega)}}\ \text{dB},\\
+  \text{inter-channel phase difference}\quad & \IPD(\omega)=\arg L(\omega)-\arg R(\omega).
+\end{align*}
+\end{definition}
+
+The two expressions for $\rho$ agree because $L\conj{R}=\abs{M}^2-\abs{S}^2+(S\conj{M}-M\conj{S})$ and the bracketed term is purely imaginary. Note that $\rho$ depends only on $\abs{M}$ and $\abs{S}$, not on their relative phase. For a broadband signal, a correlation (phase) meter reads the Pearson coefficient $r=\ip{L}{R}/(\norm{L}\norm{R})$, which equals the $\abs{L}^2+\abs{R}^2$-weighted average of $\rho(\omega)$ whenever $\norm{L}=\norm{R}$.
+
+\begin{lemma}[Mono--stereo identity]
+\label{lem:mono-stereo}
+For every stereo pair and every frequency,
+\[ \frac{\abs{M(\omega)}^2}{P(\omega)}=\frac{1+\rho(\omega)}{2}. \]
+\end{lemma}
+\begin{proof}
+$\frac{1+\rho}{2}=\frac{(\abs{M}^2+\abs{S}^2)+(\abs{M}^2-\abs{S}^2)}{2(\abs{M}^2+\abs{S}^2)}=\frac{\abs{M}^2}{P}$.
+\end{proof}
+
+The lemma says the mono fold-down at a frequency is determined by the stereo power and the correlation alone. Cancellation ($M=0$) happens exactly when $\rho=-1$. Any widener that keeps $\rho(\omega)\ge0$ at every frequency loses at most $10\log_{10}\frac12=\SI{-3.01}{dB}$ relative to the stereo power.
+
+\subsection{The discrete Hilbert transform}
+
+\begin{definition}[\cite{oppenheim2010,hahn1996}]
+The (ideal) Hilbert transformer $\Hil$ is the LTI operator with frequency response $H(\omega)=-\jj\sgn(\omega)$.
+\end{definition}
+
+\begin{proposition}[Impulse response]
+\label{prop:hilbert-ir}
+$\Hil$ has impulse response $h[n]=\dfrac{2}{\pi n}$ for odd $n$ and $h[n]=0$ for even $n$ (including $n=0$).
+\end{proposition}
+\begin{proof}
+For $n\neq0$,
+\[ h[n]=\frac{1}{2\pi}\int_{-\pi}^{\pi}(-\jj\sgn\omega)\ee^{\jj\omega n}\dd\omega
+=\frac{1}{2\pi}\int_{0}^{\pi}-\jj\bigl(\ee^{\jj\omega n}-\ee^{-\jj\omega n}\bigr)\dd\omega
+=\frac1\pi\int_0^\pi\sin(\omega n)\,\dd\omega=\frac{1-(-1)^n}{\pi n}. \]
+For $n=0$ the integrand is odd, so $h[0]=0$.
+\end{proof}
+
+\begin{lemma}[Basic properties]
+\label{lem:hilbert-props}
+On $\ell^2$ (finite-energy real signals):
+\begin{enumerate}[label=(\roman*)]
+  \item $\Hil$ is unitary: $\norm{\Hil x}=\norm{x}$;
+  \item $\Hil^2=-\mathcal{I}$;
+  \item $\ip{x}{\Hil x}=0$ for every real $x$;
+  \item $\Hil$ annihilates DC and Nyquist components; for sinusoids with $0<\omega_0<\pi$, $\Hil\cos(\omega_0n+\phi)=\sin(\omega_0n+\phi)$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(i) $\abs{H}=1$ almost everywhere, so the claim follows from Parseval. (ii) $H(\omega)^2=-\sgn^2(\omega)=-1$ almost everywhere. (iii) By Parseval, $\ip{x}{\Hil x}=\frac1{2\pi}\int\jj\sgn(\omega)\abs{X(\omega)}^2\dd\omega$. Here $\abs{X}^2$ is even and $\sgn$ is odd, so the integral vanishes. (iv) $\cos(\omega_0n+\phi)=\frac12(\ee^{\jj(\omega_0n+\phi)}+\ee^{-\jj(\omega_0n+\phi)})$. Multiplying the components at $\pm\omega_0$ by $\mp\jj$ gives $\sin(\omega_0n+\phi)$; at $\omega=0,\pi$ the response is $0$.
+\end{proof}
+
+\subsection{Phase rotators}
+
+\begin{definition}
+For $\varphi\in\mathbb{R}$ let $\Rot_\varphi=\cos\varphi\,\mathcal{I}+\sin\varphi\,\Hil$. Its response is
+\[ R_\varphi(\omega)=\cos\varphi-\jj\sgn(\omega)\sin\varphi=\ee^{-\jj\varphi\sgn(\omega)}, \]
+that is, it retards every positive frequency by the same angle $\varphi$.
+\end{definition}
+
+\begin{proposition}[Rotation group]
+\label{prop:rotation}
+$\Rot_\alpha\Rot_\beta=\Rot_{\alpha+\beta}$, $\Rot_0=\mathcal{I}$, $\Rot_{\pi/2}=\Hil$, $\Rot_\pi=-\mathcal{I}$, and every $\Rot_\varphi$ is unitary. Hence $\varphi\mapsto\Rot_\varphi$ is a representation of the circle group $\mathbb{R}/2\pi\mathbb{Z}$ on $\ell^2$.
+\end{proposition}
+\begin{proof}
+On responses, $\ee^{-\jj\alpha\sgn}\ee^{-\jj\beta\sgn}=\ee^{-\jj(\alpha+\beta)\sgn}$ for $\omega\neq0,\pi$. This is the exponential identity once $\sgn^2=1$ is used. The special values follow directly, and unitarity follows from $\abs{R_\varphi}=1$ almost everywhere.
+\end{proof}
+
+A rotation by \SI{90}{\degree} is the Hilbert transform, and two rotations compose additively. The classic technique places $x$ and $\Rot_{\pi/2}x$ in the two channels. The processor below places $\Rot_{\pm\Th/2}x$ in them, up to scaling and a common rotation.
+
+% ==================================================================
+\section{Why quadrature: a characterisation}
+\label{sec:characterisation}
+% ==================================================================
+
+\subsection{Linear widening model}
+
+A \emph{linear widener} maps a mono input $x$ to a stereo output through two LTI operators:
+\[ M=\mathcal{A}x,\qquad S=\mathcal{B}x,\qquad L=M+S,\quad R=M-S, \]
+with real impulse responses and frequency responses $A(\omega)$ and $B(\omega)$. Haas delays, side-channel delays, chorus (frozen in time), all-pass decorrelators and Hilbert-based wideners are all of this form, possibly after a change of basis.
+
+\begin{theorem}[Characterisation of level-neutral widening]
+\label{thm:characterisation}
+Fix $\omega$ with $A(\omega)\neq0$. The following are equivalent:
+\begin{enumerate}[label=(\alph*)]
+  \item $\abs{L(\omega)}=\abs{R(\omega)}$ for every input $x$, that is, $\ILD(\omega)=0$;
+  \item $\Re\bigl(A(\omega)\conj{B(\omega)}\bigr)=0$;
+  \item $B(\omega)=-\jj\,r(\omega)\,A(\omega)$ for some real $r(\omega)$: $S$ is in phase quadrature with $M$ (or zero).
+\end{enumerate}
+When these hold, the per-channel gain is $\abs{L}/\abs{X}=\abs{R}/\abs{X}=\abs{A}\sqrt{1+r^2}$, the inter-channel phase difference is $\IPD=-2\arctan r(\omega)$, and $\rho(\omega)=\frac{1-r^2}{1+r^2}$.
+\end{theorem}
+\begin{proof}
+$\abs{L}^2-\abs{R}^2=\abs{M+S}^2-\abs{M-S}^2=4\Re(M\conj{S})=4\abs{X}^2\Re(A\conj{B})$. This vanishes for every $X$ if and only if (b) holds, so (a)$\Leftrightarrow$(b). Writing $B/A=u+\jj v$, condition (b) reads $\Re(\abs{A}^2\conj{(u+\jj v)})=\abs{A}^2u=0$, so $B/A$ is purely imaginary; this is (c). Under (c), $L/X=A(1-\jj r)$ and $R/X=A(1+\jj r)$. These have modulus $\abs{A}\sqrt{1+r^2}$ and phase difference $\arg(1-\jj r)-\arg(1+\jj r)=-2\arctan r$. Finally, $\rho=\frac{\abs{A}^2-\abs{A}^2r^2}{\abs{A}^2+\abs{A}^2r^2}$.
+\end{proof}
+
+Real impulse responses force $B(-\omega)=\conj{B(\omega)}$. With $B=-\jj rA$ this means $r(-\omega)=-r(\omega)$, so $r=\sgn(\omega)\,\tilde r(\omega)$ with $\tilde r$ real and even. In operator form, $\mathcal{B}=\Hil\,\tilde{\mathcal{R}}\,\mathcal{A}$, where $\tilde{\mathcal{R}}$ is a \emph{zero-phase} operator with response $\tilde r$.
+
+\begin{corollary}[The side must be a Hilbert transform]
+\label{cor:hilbert-unique}
+Suppose a linear widener has zero inter-channel level difference at every frequency, and its mono fold-down preserves the input waveform up to a common all-pass, meaning $\mathcal{A}=\Pref\,\mathcal{G}$ with $\Pref$ all-pass and $\mathcal{G}$ zero-phase. Then
+\[ S=\Hil\,\tilde{\mathcal{R}}\,\Pref\,\mathcal{G}\,x, \]
+the Hilbert transform of a zero-phase-filtered, all-pass-referenced copy of the input. Per-channel flatness ($\abs{L}=\abs{R}=$ const.) additionally requires $\abs{G}^2(1+\tilde r^2)$ to be constant.
+\end{corollary}
+
+This is the mathematical reason the technique works. Mono safety alone is easy: one only needs $\abs{A}$ to be flat, whatever $S$ is. What singles out the Hilbert transform is the requirement that the image stay \emph{centred and uncoloured in each channel} at every frequency.
+
+\subsection{Delay-based wideners fail one of the two requirements}
+
+\begin{proposition}
+\label{prop:delay}
+Let $d>0$ be a delay in samples.
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{Haas:} $L=x$, $R=z^{-d}x$. Then $\abs{M}/\abs{X}=\abs{\cos(\omega d/2)}$ and $\rho(\omega)=\cos(\omega d)$. The mono fold-down has nulls at $\omega=(2k+1)\pi/d$.
+  \item \emph{Side delay:} $M=x$, $S=g\,z^{-d}x$ with $0<g\le1$. The mono fold-down is perfect, but $\abs{L}^2/\abs{X}^2=1+g^2+2g\cos\omega d$ and $\abs{R}^2/\abs{X}^2=1+g^2-2g\cos\omega d$ form complementary combs. The inter-channel level difference swings between $\pm20\log_{10}\frac{1+g}{1-g}$ (unbounded for $g=1$).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(i) $M/X=\frac12(1+\ee^{-\jj\omega d})=\ee^{-\jj\omega d/2}\cos(\omega d/2)$, and $\rho=\Re(\ee^{\jj\omega d})$. (ii) Substitute $A=1$, $B=g\ee^{-\jj\omega d}$ into $\abs{A\pm B}^2$.
+\end{proof}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig/fig_compare.pdf}
+  \caption{(a) Mono fold-down of a \SI{5}{ms} Haas widener compared with the quadrature law of \cref{sec:law}. (b) Per-channel magnitude of a side-delay widener ($M=x$, $S=z^{-d}x$, equal mid and side energy) compared with the quadrature law with the same mid/side energy ratio. The quadrature law is the only one that is flat in both views.}
+  \label{fig:compare}
+\end{figure}
+
+% ==================================================================
+\section{The quadrature widening law}
+\label{sec:law}
+% ==================================================================
+
+\subsection{Definition}
+
+\begin{definition}[Quadrature widener, ideal form]
+\label{def:law}
+Parameters:
+\begin{itemize}
+  \item width angle $\theta\in[0,\pi/2]$;
+  \item level law $\lambda\in[0,1]$;
+  \item common rotation $\varphi_0\in(-\pi,\pi]$;
+  \item orientation $\sigma\in\{+1,-1\}$;
+  \item focus profile $W(\omega)\in[0,1]$, real and even, realised by a zero-phase operator $\Wop$ ($W\equiv1$ when the focus band is disabled);
+  \item reference all-pass $\Pref$ (an ideal identity, a pure delay in the FIR engine, a dispersive all-pass in the IIR engine).
+\end{itemize}
+Define the gains
+\begin{equation}
+  \gM=\cos^{\lambda}(\theta/2),\qquad \gS=\gM\tan(\theta/2).
+  \label{eq:gains}
+\end{equation}
+The processor output is
+\begin{equation}
+  \boxed{\;M=\Rot_{\varphi_0}\Pref\bigl(\mathcal{I}+(\gM-1)\Wop\bigr)x,\qquad
+          S=\sigma\,\gS\,\Rot_{\varphi_0}\Pref\,\Hil\,\Wop\,x,\qquad L=M+S,\;R=M-S.\;}
+  \label{eq:law}
+\end{equation}
+\end{definition}
+
+Since all operators are LTI, they commute. With the focus disabled ($W\equiv1$), $\Pref=\mathcal{I}$ and $\varphi_0=0$, the law reduces to
+\[ M=\gM\,x,\qquad S=\sigma\gS\,\Hil x,\qquad L=\tfrac{\gM}{\cos(\theta/2)}\Rot_{\sigma\theta/2}x,\qquad R=\tfrac{\gM}{\cos(\theta/2)}\Rot_{-\sigma\theta/2}x, \]
+using $\cos(\theta/2)\mathcal{I}\pm\sin(\theta/2)\Hil=\Rot_{\pm\theta/2}$. The two channels are the input rotated symmetrically by $\pm\theta/2$.
+
+Define the \emph{effective width} $\Th(\omega)\in[0,\theta]$ by
+\begin{equation}
+  \tan\frac{\Th(\omega)}{2}=\frac{\gS W(\omega)}{1+(\gM-1)W(\omega)}.
+  \label{eq:effwidth}
+\end{equation}
+Since $\gM\ge\cos(\pi/4)>0$, the denominator is positive for $W\in[0,1]$. The right-hand side increases monotonically in $W$ (its derivative is $\gS/(1+(\gM-1)W)^2>0$), equals $0$ at $W=0$ and equals $\tan(\theta/2)$ at $W=1$. So $\Th$ interpolates monotonically between no widening outside the focus band and full width $\theta$ inside it.
+
+\subsection{Exact properties}
+
+\begin{theorem}[Properties of the quadrature law]
+\label{thm:law}
+For every input $x$ and every $\omega\in(0,\pi)$, with $\Th=\Th(\omega)$:
+\begin{enumerate}[label=(\alph*)]
+  \item \textbf{Quadrature.} $S(\omega)=-\jj\,\sigma\tan\frac{\Th}{2}\,M(\omega)$.
+  \item \textbf{Centred image.} $\ILD(\omega)=0$ and $\IPD(\omega)=-\sigma\Th(\omega)$.
+  \item \textbf{Correlation.} $\rho(\omega)=\cos\Th(\omega)\ \ge\ \cos\theta\ \ge 0$.
+  \item \textbf{Mono fold-down.} $\abs{M(\omega)}/\abs{X(\omega)}=1+(\gM-1)W(\omega)\in[\gM,1]$. If $\varphi_0=0$, the mono fold-down is the zero-phase filtering of $\Pref x$ by $1+(\gM-1)W$; if moreover $\lambda=0$, it equals $\Pref x$ exactly.
+  \item \textbf{Stereo power and channel gain.} $P(\omega)/\abs{X}^2=\abs{M/X}^2/\cos^2(\Th/2)$ and $\abs{L}/\abs{X}=\abs{R}/\abs{X}=\abs{M/X}/\cos(\Th/2)$.
+  \item \textbf{Spectrum-independent meter reading.} If $X$ is supported where $W=1$, the Pearson correlation of $L$ and $R$ equals $\cos\theta$, whatever the input's spectrum.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Let $c(\omega)=R_{\varphi_0}(\omega)P_{\mathrm{ref}}(\omega)$ (the response of $\Rot_{\varphi_0}\Pref$) with $\abs{c}=1$, and write $a=1+(\gM-1)W>0$. Then $M=c\,a\,X$ and $S=\sigma\gS c(-\jj)WX$ for $\omega>0$, so $S/M=-\jj\sigma\gS W/a=-\jj\sigma\tan(\Th/2)$ by \eqref{eq:effwidth}. This proves (a). Then (b) and (c) follow from \cref{thm:characterisation} with $r=\sigma\tan(\Th/2)$: $\IPD=-2\arctan(\sigma\tan(\Th/2))=-\sigma\Th$, and $\rho=\frac{1-\tan^2(\Th/2)}{1+\tan^2(\Th/2)}=\cos\Th$. Since $0\le\Th\le\theta\le\pi/2$, we get $\cos\Th\ge\cos\theta\ge0$. (d) $\abs{M}=a\abs{X}$, and $a$ is a convex combination of $1$ and $\gM$. With $\varphi_0=0$, $M=\Pref(\mathcal{I}+(\gM-1)\Wop)x$, which is $\Pref x$ when $\gM=1$, i.e.\ when $\lambda=0$. (e) $P=\abs{M}^2+\abs{S}^2=\abs{M}^2(1+\tan^2(\Th/2))$, and $\abs{L}^2=\abs{R}^2=P$ by (b). (f) With $\Th\equiv\theta$ on the support of $X$, $\ip{L}{R}=\frac1{2\pi}\int\Re(L\conj R)=\frac1{2\pi}\int P\cos\theta$ and $\norm{L}^2=\norm{R}^2=\frac1{2\pi}\int P$. Hence $r=\cos\theta$.
+\end{proof}
+
+\begin{remark}
+Property (c) holds for $\rho$ as defined in \cref{def:stereo} even when quadrature is only approximate. $\rho$ depends only on $\abs{M}$ and $\abs{S}$, and these are exact in both engines. Quadrature errors (\cref{sec:iir}) affect only the ILD.
+\end{remark}
+
+\subsection{The level law and a conservation theorem}
+
+\begin{theorem}[Mono/stereo conservation]
+\label{thm:conservation}
+For \emph{any} stereo signal, at every frequency,
+\[ \underbrace{10\log_{10}\frac{\abs{M}^2}{\abs{X}^2}}_{\text{mono gain (dB)}}\;-\;\underbrace{10\log_{10}\frac{P}{\abs{X}^2}}_{\text{stereo power gain (dB)}}=10\log_{10}\frac{1+\rho}{2}. \]
+For the quadrature law the right-hand side is $20\log_{10}\cos(\Th/2)$, independent of $\lambda$, $\varphi_0$, $\sigma$ and $\Pref$. Inside the focus band,
+\[ \text{mono gain}=\lambda\cdot20\log_{10}\cos\tfrac\theta2\ \text{dB},\qquad \text{stereo power gain}=-(1-\lambda)\cdot20\log_{10}\cos\tfrac\theta2\ \text{dB}. \]
+\end{theorem}
+\begin{proof}
+The first identity is \cref{lem:mono-stereo}. For the law, $\rho=\cos\Th$ and $\frac{1+\cos\Th}{2}=\cos^2\frac\Th2$. Inside the band, the mono gain is $20\log_{10}\gM=\lambda\,20\log_{10}\cos\frac\theta2$, and the stereo power gain is $20\log_{10}\gM-20\log_{10}\cos\frac\theta2$ by \cref{thm:law}(e).
+\end{proof}
+
+Widening to full quadrature ($\theta=\SI{90}{\degree}$) therefore always opens a gap of exactly \SI{3.01}{dB} between how loud the content is in mono and how loud it is in stereo. No linear processing can avoid this. The level law $\lambda$ only decides how the gap is distributed (\cref{fig:levels}):
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & $\lambda$ & mono at $\theta=\SI{90}{\degree}$ & stereo power at $\theta=\SI{90}{\degree}$\\
+\midrule
+Mono-locked & $0$ & \SI{0}{dB} & \SI{+3.01}{dB}\\
+Balanced & $\tfrac12$ & \SI{-1.51}{dB} & \SI{+1.51}{dB}\\
+Power-locked & $1$ & \SI{-3.01}{dB} & \SI{0}{dB}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig/fig_levels.pdf}
+  \caption{Mono fold-down level and stereo power as functions of the width angle for three level laws. At every $\theta$ the vertical distance between the two panels is the same for all $\lambda$ (\cref{thm:conservation}).}
+  \label{fig:levels}
+\end{figure}
+
+\subsection{Common rotation and the classic two-channel form}
+
+\begin{proposition}[Invariance under common rotation]
+\label{prop:rot-invariance}
+Changing $\varphi_0$ leaves $\abs{L}$, $\abs{R}$, $\ILD$, $\IPD$, $\rho$, $P$ and $\abs{M}$ unchanged at every $\omega\in(0,\pi)$. Its only effect is to retard the phase of both channels, and hence of the mono fold-down, by $\varphi_0$.
+\end{proposition}
+\begin{proof}
+$\Rot_{\varphi_0}$ multiplies both $M$ and $S$ by the unimodular factor $\ee^{-\jj\varphi_0}$ for $\omega>0$. Every quantity listed depends only on moduli and on the ratio $S/M$.
+\end{proof}
+
+\begin{corollary}[Classic form]
+\label{cor:classic}
+With $W\equiv1$, $\Pref=\mathcal{I}$, $\lambda=1$, $\theta=\SI{90}{\degree}$, $\sigma=-1$ and $\varphi_0=\SI{45}{\degree}$, the law gives $L=x$ and $R=\Hil x$.
+\end{corollary}
+\begin{proof}
+With $\lambda=1$, $\gM=\cos\frac\theta2$ and $\gS=\sin\frac\theta2$, so $L=\Rot_{\varphi_0}(\cos\frac\theta2+\sigma\sin\frac\theta2\Hil)x=\Rot_{\varphi_0+\sigma\theta/2}x$ and $R=\Rot_{\varphi_0-\sigma\theta/2}x$. Substituting gives $L=\Rot_0x$ and $R=\Rot_{\pi/2}x$.
+\end{proof}
+
+The classic technique is thus the power-locked law with an extra \SI{45}{\degree} rotation of the mono fold-down. The default of this specification ($\varphi_0=0$) instead makes the mono fold-down a scaled, unrotated copy of the input. This keeps the sub's phase relationship to a mono kick drum when the mix is summed.
+
+\subsection{Time-varying parameters}
+
+\begin{proposition}[Mono invariance under automation]
+\label{prop:automation}
+Let $\lambda=0$ and let $\varphi_0$ and $W$ be fixed. Then for \emph{arbitrary} time-varying $\theta[n]\in[0,\pi/2]$ and $\sigma[n]$, applied as sample-wise gains to the outputs of fixed filters,
+\[ \tfrac12\bigl(L[n]+R[n]\bigr)=\bigl(\Rot_{\varphi_0}\Pref x\bigr)[n]\quad\text{for all }n. \]
+\end{proposition}
+\begin{proof}
+With $\lambda=0$, $\gM\equiv1$, so $M=\Rot_{\varphi_0}\Pref x$ contains no time-varying factor. The time-varying gain $\sigma[n]\gS[n]$ multiplies only $S$, which cancels in $L+R$.
+\end{proof}
+
+In the mono-locked mode the width can therefore be automated, modulated by an LFO or switched abruptly without any effect on the mono mix.
+
+\subsection{Peak levels}
+
+\begin{proposition}[Peaks]
+\label{prop:peaks}
+\begin{enumerate}[label=(\roman*)]
+  \item For $x[n]=A\cos(\omega_0n+\phi)$ with $\omega_0$ in the focus band, $L$ and $R$ are sinusoids of amplitude $A\gM/\cos(\theta/2)$. This is $\sqrt2A$ (\SI{+3.01}{dB}) for $\lambda=0$, $\theta=\SI{90}{\degree}$, and $A$ for $\lambda=1$.
+  \item The ideal $\Hil$ is unbounded on $\ell^\infty$. For the length-$N=2D+1$ truncation $h_D$ of \cref{prop:hilbert-ir}, the peak gain is
+  \[ \norm{h_D}_1=\frac4\pi\sum_{k=0}^{\lfloor (D-1)/2\rfloor}\frac1{2k+1}=\frac2\pi\bigl(\ln D+\ln2+\gamma\bigr)+o(1), \]
+  where $\gamma\approx0.5772$ is Euler's constant. The bound is attained by a sign pattern of the input that matches the kernel (a square-wave-like sequence).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(i) By \cref{lem:hilbert-props}(iv), $L=\frac{\gM}{\cos(\theta/2)}A\cos(\omega_0n+\phi\mp\theta/2)$. (ii) The $\ell^\infty\to\ell^\infty$ norm of a convolution is the $\ell^1$ norm of its kernel. The sum of reciprocals of odd numbers up to $2K+1$ equals $\mathrm{H}_{2K+1}-\frac12\mathrm{H}_K=\frac12\ln K+\ln2+\frac\gamma2+o(1)$, where $\mathrm{H}$ denotes harmonic numbers. Substitute $K\approx D/2$. For the attaining input, take $x[n-k]=\sgn h_D[k]$ for the output at time $n$.
+\end{proof}
+
+For the default FIR kernel ($N=5871$, Kaiser $\beta=3.26$) we measured $\norm{h}_1=5.55$, i.e.\ up to \SI{+14.9}{dB} of side-path peak gain for adversarial broadband inputs. Sub-bass is narrowband, so (i) is the relevant case in practice, but downstream clippers should still be given headroom.
+
+% ==================================================================
+\section{Realisation I: the linear-phase FIR engine}
+\label{sec:fir}
+% ==================================================================
+
+\subsection{Windowed Hilbert kernel}
+
+Truncate $h$ to $|n|\le D$, shift by $D$ and apply a Kaiser window $w_\beta$ of length $N=2D+1$:
+\[ h_N[n]=w_\beta[n]\,h[n-D],\qquad 0\le n\le N-1. \]
+
+\begin{lemma}[Type-III structure]
+\label{lem:type3}
+$h_N$ is antisymmetric, $h_N[D+k]=-h_N[D-k]$, so
+\[ H_N(\omega)=-\jj\,\ee^{-\jj\omega D}A(\omega),\qquad A(\omega)=2\sum_{k=1}^{D}h_N[D+k]\sin(\omega k)\in\mathbb{R}. \]
+Consequently:
+\begin{enumerate}[label=(\roman*)]
+  \item the phase is exactly $-\pi/2-\omega D$ wherever $A(\omega)>0$;
+  \item $A(0)=A(\pi)=0$, so a Type-III Hilbert FIR cannot pass DC or Nyquist;
+  \item since only odd $k$ contribute, $A(\pi-\omega)=A(\omega)$: the response is symmetric about $\fs/4$, and half of the taps are zero.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Pair the taps $D\pm k$: $h_N[D+k](\ee^{-\jj\omega(D+k)}-\ee^{-\jj\omega(D-k)})=-2\jj\ee^{-\jj\omega D}h_N[D+k]\sin\omega k$. Then (ii) holds because $\sin0=\sin k\pi=0$, and (iii) because $\sin((\pi-\omega)k)=\sin\omega k$ for odd $k$.
+\end{proof}
+
+Within the band $[\fe,\fs/2-\fe]$ the design target is $\abs{A-1}\le\delta_{\mathrm{lin}}$, where $\delta_{\mathrm{lin}}=1-10^{-\delta/20}$ for a tolerance of $\delta$\,dB. We use Kaiser's rule \cite{kaiser1974} $\beta=\beta(A_\delta)$ with $A_\delta=-20\log_{10}\delta_{\mathrm{lin}}$:
+\[ \beta=\begin{cases}0.1102(A_\delta-8.7),&A_\delta>50,\\ 0.5842(A_\delta-21)^{0.4}+0.07886(A_\delta-21),&21\le A_\delta\le50,\\ 0,&A_\delta<21.\end{cases} \]
+\Cref{tab:fir} lists the shortest $N$ that meets the tolerance over the whole band, verified by dense FFT evaluation. The latency $D/\fs$ scales as $1/\fe$ and does not depend on $\fs$:
+\begin{equation}
+  \frac{D}{\fs}\approx\frac{c_\delta}{\fe}.
+  \label{eq:fir-latency}
+\end{equation}
+
+\begin{table}[t]
+\centering
+\caption{FIR Hilbert design: shortest length meeting $\abs{A-1}\le1-10^{-\delta/20}$ on $[\fe,\fs/2-\fe]$ (verified at $\fs=\SI{48}{kHz}$, $\fe=\SI{20}{Hz}$; the constant $c_\delta$ is the same at \SI{44.1}{kHz}).}
+\label{tab:fir}
+\begin{tabular}{@{}S[table-format=1.2]S[table-format=1.3]S[table-format=4.0]S[table-format=1.3]S[table-format=2.1]@{}}
+\toprule
+{tolerance $\delta$ (dB)} & {Kaiser $\beta$} & {$N$ at \SI{48}{kHz}} & {$c_\delta$} & {latency at $\fe=\SI{20}{Hz}$ (ms)}\\
+\midrule
+1.00 & 0.000 & 3123 & 0.650 & 32.5\\
+0.50 & 1.341 & 5279 & 1.100 & 55.0\\
+0.10 & 3.255 & 5871 & 1.223 & 61.1\\
+0.01 & 5.519 & 8695 & 1.811 & 90.6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig/fig_fir.pdf}
+  \caption{(a) Amplitude $A(\omega)$ of three FIR Hilbert designs near DC ($\fe=\SI{20}{Hz}$ dotted). (b) The resulting effective width $\Th_{\mathrm{eff}}=2\arctan A(\omega)$ at $\theta=\SI{90}{\degree}$, $\lambda=0$. Below $\fe$ the processor narrows smoothly to mono at DC.}
+  \label{fig:fir}
+\end{figure}
+
+\paragraph{Effect of amplitude error.}
+Replacing $\Hil$ by $\Hil_N$ in \eqref{eq:law} scales $\gS$ by $A(\omega)$, so $\tan\frac{\Th_{\mathrm{eff}}}{2}=A(\omega)\tan\frac{\Th}{2}$. The error therefore only changes the \emph{width} locally. By \cref{thm:fir-exact} below, it never creates an ILD and never touches the mono fold-down. Below $\fe$ the processor narrows gracefully to mono (\cref{fig:fir}). The windowed design overshoots slightly just below $\fe$ (maximum $A=1.023$ for the \SI{0.1}{dB} design). At $\theta=\SI{90}{\degree}$ this gives $\Th_{\mathrm{eff}}\le\SI{91.3}{\degree}$, i.e.\ $\rho\ge-0.023$ in a narrow region, which is negligible. Scaling the kernel by $1/\max A$ removes it exactly if required.
+
+\subsection{Focus kernels}
+
+The focus profile is shared by both engines and is defined by Linkwitz--Riley magnitudes (\cref{sec:lr}):
+\begin{equation}
+  W(\omega)=\frac{\Omega_L(\omega)^{2p}}{1+\Omega_L(\omega)^{2p}}\cdot\frac{1}{1+\Omega_H(\omega)^{2p}},\qquad
+  \Omega_\bullet(\omega)=\frac{\tan(\omega/2)}{\tan(\omega_\bullet/2)},
+  \label{eq:W}
+\end{equation}
+with slope $p=2$ (\SI{24}{dB/oct}) or $p=1$ (\SI{12}{dB/oct}). Either edge can be disabled by dropping its factor. Two zero-phase kernels of length $N$ are designed by frequency sampling on an FFT grid of size $L_{\mathrm{f}}\ge8N$, circular centring at $D$ and Kaiser windowing:
+\[ a=w_\beta\cdot\bigl(\mathrm{IDFT}\{W\}\text{ centred}\bigr),\qquad b=w_\beta\cdot\bigl(\mathrm{IDFT}\{-\jj\sgn(\omega)W\}\text{ centred}\bigr). \]
+Then $a$ is symmetric about $D$ and $b$ is antisymmetric about $D$, both to machine precision. For $\fL=\SI{30}{Hz}$, $\fH=\SI{250}{Hz}$, $N=5871$ at \SI{48}{kHz} we measured $\max_\omega\abs{A_a-W}=0.022$ and $\max_\omega\abs{A_b-W}=0.022$, both at the \SI{30}{Hz} edge where $W$ is steepest.
+
+\subsection{Engine equations and exactness}
+
+With delay $z^{-D}$, kernels $h=h_N$, $a$ and $b$, and scalar (possibly time-varying) gains, the FIR engine computes
+\begin{align}
+  M&=\cos\varphi_0\bigl(z^{-D}x+(\gM-1)\,a*x\bigr)+\sin\varphi_0\bigl(h*x+(\gM-1)\,b*x\bigr),\label{eq:fir-M}\\
+  S&=\sigma\gS\bigl(\cos\varphi_0\,b*x-\sin\varphi_0\,a*x\bigr).\label{eq:fir-S}
+\end{align}
+These follow from \eqref{eq:law} with $\Pref=z^{-D}$, $\Hil\Wop\mapsto b$, $\Wop\mapsto a$, $\Hil\mapsto h$, and $\Hil b\approx-a$ (since $\Hil^2=-\mathcal{I}$). With the focus disabled, $a=\delta[n-D]$ and $b=h$, so one convolution suffices.
+
+\begin{theorem}[Exactness by symmetry]
+\label{thm:fir-exact}
+Let $\varphi_0=0$. Whatever the design errors in $a$, $b$ and $h$, as long as $a$ is symmetric and $b$ antisymmetric about $D$:
+\begin{enumerate}[label=(\roman*)]
+  \item $\ILD(\omega)=0$ at every frequency, for every input and every parameter value;
+  \item the mono fold-down equals $x[n-D]+(\gM-1)(a*x)[n]$. For $\lambda=0$ it is exactly $x[n-D]$, even under arbitrary automation of $\theta$ and $\sigma$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+A symmetric kernel has response $\ee^{-\jj\omega D}\alpha(\omega)$ with $\alpha$ real; an antisymmetric one has $-\jj\ee^{-\jj\omega D}\beta(\omega)$ with $\beta$ real (\cref{lem:type3}). Hence $M=\ee^{-\jj\omega D}(1+(\gM-1)\alpha_a)X$ and $S=-\jj\sigma\gS\ee^{-\jj\omega D}\beta_bX$. So $M\conj S=\jj\sigma\gS(1+(\gM-1)\alpha_a)\beta_b\abs{X}^2$ is purely imaginary, and $\Re(M\conj S)=0$ gives (i) by \cref{thm:characterisation}. (ii) follows from \eqref{eq:fir-M}, together with \cref{prop:automation} for time-varying gains.
+\end{proof}
+
+\begin{remark}[Rotation in the FIR engine]
+For $\varphi_0\neq0$, quadrature is exact wherever $A_h=1$ and $A_b=A_a$, i.e.\ above $\fe$, up to the tolerances above. Below $\fe$ the Hilbert terms vanish ($A_h\to0$), so the mono magnitude tends to $\abs{\cos\varphi_0}$. A rotation cannot be realised at frequencies the Hilbert kernel does not reach. Set $\fe$ below the lowest content that should be rotated.
+\end{remark}
+
+\begin{remark}[Relation to the FL Studio prototype]
+The stereo impulse response used in the prototype (left: $\delta[n-D]$, right: $h_N$ with $N=8191$, $\beta=9$) is exactly the classic form (\cref{cor:classic}) of this engine at $\lambda=1$. Its \SI{0.1}{dB} band edge is \SI{13.0}{Hz} at \SI{48}{kHz}, and its latency is $4095$ samples.
+\end{remark}
+
+\subsection{Efficient convolution and latency}
+
+A uniformly partitioned overlap-save convolver with block size $B$ and $P=\lceil N/B\rceil$ partitions shares one forward FFT (size $2B$) of the input between the kernels. Each kernel costs $P$ complex multiply--accumulates per bin and one inverse FFT. The general case \eqref{eq:fir-M}--\eqref{eq:fir-S} needs three filtered signals $(a*x,\,b*x,\,h*x)$, hence three inverse FFTs per block. The common case ($\varphi_0=0$, focus off) needs only $h*x$. The time-varying gains $\gM$, $\gS$, $\cos\varphi_0$, $\sin\varphi_0$ are applied per sample to the time-domain outputs, never inside the frequency domain, so automation is sample-accurate.
+
+The engine latency to report to the host is $D+B$. It can be reduced to exactly $D$ by computing the first partition in the time domain (Gardner's zero-delay scheme \cite{gardner1995}). This is cheap because half the Hilbert taps vanish.
+
+% ==================================================================
+\section{Realisation II: the zero-latency IIR engine}
+\label{sec:iir}
+% ==================================================================
+
+\subsection{Polyphase all-pass quadrature pair}
+
+Let $\mathcal{A}_c(z)=\dfrac{c-z^{-2}}{1-c\,z^{-2}}$ with $0\le c<1$. It is a stable all-pass with poles at $\pm\sqrt c$ \cite{vaidyanathan1993,niemitalo}, and it is implemented as
+\begin{equation}
+  y[n]=c\bigl(x[n]+y[n-2]\bigr)-x[n-2].
+  \label{eq:section}
+\end{equation}
+Given ascending coefficients $c_{(1)}<c_{(2)}<\dots<c_{(n)}$, define
+\[ U(z)=\prod_{i\ \text{odd}}\mathcal{A}_{c_{(i)}}(z),\qquad V(z)=z^{-1}\prod_{i\ \text{even}}\mathcal{A}_{c_{(i)}}(z). \]
+The design goal is $\arg\bigl(V/U\bigr)(\omega)\approx-\pi/2$ on $[\Delta,\pi-\Delta]$ with $\Delta=2\pi\fe/\fs$, i.e.\ $V\approx\Hil U$.
+
+\begin{proposition}[Half-band origin and error bound]
+\label{prop:iir-bound}
+Let $A_0(w)=\prod_{i\,\text{odd}}\frac{c_{(i)}+w^{-1}}{1+c_{(i)}w^{-1}}$ and $A_1(w)=\prod_{i\,\text{even}}\frac{c_{(i)}+w^{-1}}{1+c_{(i)}w^{-1}}$, and let
+\[ F(z)=\tfrac12\bigl[A_0(z^2)+z^{-1}A_1(z^2)\bigr] \]
+be the corresponding half-band low-pass filter. Write $\Phi(\psi)=\arg A_0(\ee^{\jj2\psi})-\arg\bigl(\ee^{-\jj\psi}A_1(\ee^{\jj2\psi})\bigr)$. Then:
+\begin{enumerate}[label=(\roman*)]
+  \item $\arg\dfrac{V(\ee^{\jj\omega})}{U(\ee^{\jj\omega})}=-\dfrac\pi2-\Phi\Bigl(\omega-\dfrac\pi2\Bigr)$;
+  \item $\abs{F(\ee^{\jj\psi})}^2+\abs{F(\ee^{\jj(\psi+\pi)})}^2=1$ (power complementarity);
+  \item if $\abs{F}\le\delta_s$ on the stopband $[\pi/2+\Delta,\pi]$, then the quadrature error satisfies
+  \[ \varepsilon:=\max_{\omega\in[\Delta,\pi-\Delta]}\Bigl|\arg\frac VU+\frac\pi2\Bigr|\le2\arcsin\delta_s. \]
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(i) Put $\psi=\omega-\pi/2$, so $\ee^{\jj2\psi}=-\ee^{\jj2\omega}$. Substituting $w^{-1}=-z^{-2}$ into $\frac{c+w^{-1}}{1+cw^{-1}}$ gives $\mathcal{A}_c(z)$. Hence $U(\ee^{\jj\omega})=A_0(\ee^{\jj2\psi})$ and $V(\ee^{\jj\omega})=\ee^{-\jj\omega}A_1(\ee^{\jj2\psi})=\ee^{-\jj\pi/2}\,\ee^{-\jj\psi}A_1(\ee^{\jj2\psi})$. Taking arguments gives $\arg(V/U)=-\pi/2-\Phi(\psi)$.
+(ii) $F(-z)=\frac12[A_0(z^2)-z^{-1}A_1(z^2)]$. Expanding $\abs{F(z)}^2+\abs{F(-z)}^2$, the cross terms cancel, leaving $\frac12(\abs{A_0}^2+\abs{A_1}^2)=1$ on the unit circle.
+(iii) From the definition, $\abs{F(\ee^{\jj\psi})}=\abs{\cos(\Phi(\psi)/2)}$. For $\omega\in[\Delta,\pi-\Delta]$ we have $\abs\psi\le\pi/2-\Delta$ (passband), and $\psi+\pi$ (mod $2\pi$) lies in the stopband. By (ii), $\sin^2(\Phi/2)=1-\abs{F(\ee^{\jj\psi})}^2=\abs{F(\ee^{\jj(\psi+\pi)})}^2\le\delta_s^2$. Hence $\abs\Phi\le2\arcsin\delta_s$, with $\Phi$ taken continuous through $0$.
+\end{proof}
+
+\subsection{Elliptic design: closed-form coefficients and error}
+
+The optimal (equiripple) choice is a bireciprocal elliptic half-band filter of odd order $N_{\mathrm{hb}}=2n+1$ with passband edge $\omega_p=\pi/2-\Delta$. Its coefficients have a classical closed form \cite{valenzuela1983,lutovac2001}, which is also used by the HIIR library \cite{hiir}. We state it without proof and validate it numerically.
+
+\begin{proposition}[Coefficients and quadrature ripple]
+\label{prop:iir-ripple}
+Let
+\[ k=\tan^2\Bigl(\frac\pi4-\frac{\pi\fe}{\fs}\Bigr),\qquad q=\exp\Bigl(-\pi\frac{K(\sqrt{1-k^2})}{K(k)}\Bigr), \]
+where $K$ is the complete elliptic integral of the first kind (modulus argument) and $q$ is the elliptic nome. For $i=1,\dots,n$ let
+\[ w_i=\frac{2q^{1/4}\sum_{m\ge0}(-1)^mq^{m(m+1)}\sin\frac{(2m+1)i\pi}{2n+1}}{1+2\sum_{m\ge1}(-1)^mq^{m^2}\cos\frac{2mi\pi}{2n+1}},\qquad
+x_i=\frac{\sqrt{(1-k w_i^2)(1-w_i^2/k)}}{1+w_i^2},\qquad c_i=\frac{1-x_i}{1+x_i}. \]
+Then the pair $(U,V)$ built from the sorted $c_i$ has equiripple quadrature error on $[\fe,\fs/2-\fe]$, with
+\begin{equation}
+  \varepsilon=2\arcsin\sqrt{\frac{k_1}{1+k_1}}\;\approx\;4\,q^{(2n+1)/4},
+  \label{eq:ripple}
+\end{equation}
+where $k_1=\bigl(\vartheta_2(q^{2n+1})/\vartheta_3(q^{2n+1})\bigr)^2$ is the modulus belonging to the nome $q^{2n+1}$. The smallest order meeting a target $\varepsilon$ is therefore approximately
+\[ n\;\ge\;\frac12\Bigl(\frac{4\ln(\varepsilon/4)}{\ln q}-1\Bigr). \]
+\end{proposition}
+
+\begin{proof}[Justification]
+The selectivity of the bilinear-transformed prototype is $k=\tan(\omega_p/2)/\tan(\omega_s/2)=\tan^2(\omega_p/2)$, since $\omega_s=\pi-\omega_p$. By the degree equation of elliptic filters, the discrimination modulus is $k_1$ with nome $q_1=q^{N_{\mathrm{hb}}}$. Bireciprocity makes the passband and stopband parameters reciprocal, $\epsilon_p\epsilon_s=1$, so $k_1=\epsilon_p/\epsilon_s=\epsilon_p^2$ and $\delta_s^2=1/(1+\epsilon_s^2)=k_1/(1+k_1)$. \Cref{prop:iir-bound}(iii) holds with equality for the equiripple design. For small $q_1$, $k_1\approx4\sqrt{q_1}$, which gives the approximation. Numerically, \eqref{eq:ripple} agrees with the measured maximum phase error to six significant digits for all $(\fs,\fe,n)$ we tested.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Minimum number of coefficients $n$ for a target quadrature error $\varepsilon$ ($\fe=\SI{10}{Hz}$ and \SI{20}{Hz}). Each coefficient is one section \eqref{eq:section}; the cost per pair is $n$ multiplies per sample.}
+\label{tab:iir-order}
+\begin{tabular}{@{}lcccc@{\hspace{2em}}cccc@{}}
+\toprule
+ & \multicolumn{4}{c}{$\fe=\SI{10}{Hz}$} & \multicolumn{4}{c}{$\fe=\SI{20}{Hz}$}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+$\fs$ & \SI{1}{\degree} & \SI{0.5}{\degree} & \SI{0.2}{\degree} & \SI{0.1}{\degree} & \SI{1}{\degree} & \SI{0.5}{\degree} & \SI{0.2}{\degree} & \SI{0.1}{\degree}\\
+\midrule
+\SI{44.1}{kHz} & 9 & 10 & 11 & 12 & 8 & 9 & 10 & 11\\
+\SI{48}{kHz}   & 9 & 10 & 11 & 13 & 8 & 9 & 10 & 11\\
+\SI{96}{kHz}   & 10 & 11 & 12 & 14 & 9 & 10 & 11 & 13\\
+\SI{192}{kHz}  & 10 & 12 & 13 & 15 & 10 & 11 & 12 & 14\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig/fig_iir.pdf}
+  \caption{(a) Quadrature error of the elliptic pair at \SI{48}{kHz}, $\fe=\SI{10}{Hz}$, for $n=8$ and $n=12$. The equiripple level matches \eqref{eq:ripple}. (b) Group delay of the mid (reference) path, without and with a \SI{30}{Hz} Linkwitz--Riley focus all-pass.}
+  \label{fig:iir}
+\end{figure}
+
+\subsection{Consequences of the quadrature error}
+
+In the IIR engine (\cref{sec:spec}), $M$ passes through $U$ and $S$ through $V$. Hence
+\[ \frac SM=-\jj\,\ee^{-\jj e(\omega)}\,\sigma\tan\frac\Th2,\qquad \abs{e(\omega)}\le\varepsilon. \]
+
+\begin{proposition}[ILD bound]
+\label{prop:ild}
+If $S/M=r\,\ee^{\jj(-\pi/2+\beta)}$ with $r\ge0$ and $\abs\beta\le\varepsilon<\pi/2$, then
+\[ \abs{\ILD}=10\log_{10}\frac{1+r^2+2r\abs{\sin\beta}}{1+r^2-2r\abs{\sin\beta}}\;\le\;10\log_{10}\frac{1+\sin\varepsilon}{1-\sin\varepsilon}\ \text{dB}. \]
+The mono fold-down and $\rho$ are \emph{not} affected by $\beta$.
+\end{proposition}
+\begin{proof}
+$\abs{M\pm S}^2=\abs M^2(1+r^2\pm2r\cos(-\pi/2+\beta))=\abs M^2(1+r^2\pm2r\sin\beta)$. With $u=2r/(1+r^2)\in[0,1]$, the ratio is $(1+u\abs{\sin\beta})/(1-u\abs{\sin\beta})$, which is maximal at $u=1$. The mono fold-down is $M$ itself, and $\rho$ depends only on $\abs M$ and $\abs S$.
+\end{proof}
+
+For the default design ($n=12$, $\fe=\SI{10}{Hz}$, $\fs=\SI{48}{kHz}$, $\varepsilon=\SI{0.105}{\degree}$) the bound is \SI{0.016}{dB}, which is inaudible.
+
+\subsection{Dispersion and a time--frequency bound}
+
+The IIR engine has no latency, but its reference path $U$ is a dispersive all-pass. At \SI{48}{kHz} with $\fe=\SI{10}{Hz}$ and $n=12$, its group delay is
+\begin{center}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+frequency (Hz) & 20 & 30 & 40 & 60 & 100 & 200\\
+\midrule
+$\tau_U$ (ms) & 15.1 & 10.8 & 8.5 & 5.9 & 3.7 & 1.9\\
+$\tau_U+\tau_{P_{30}}$ (ms), focus $\fL=\SI{30}{Hz}$ & 33.2 & 25.8 & 18.5 & 10.3 & 5.1 & 2.2\\
+\bottomrule
+\end{tabular}
+\end{center}
+These values change little with $\fe$: for target $\varepsilon\le\SI{0.1}{\degree}$, $\tau_U(\SI{40}{Hz})$ ranges from \SI{7.3}{ms} ($\fe=\SI{30}{Hz}$) to \SI{9.6}{ms} ($\fe=\SI{5}{Hz}$). This cost is not specific to the elliptic design.
+
+\begin{proposition}[No free lunch]
+\label{prop:uncertainty}
+Let $U$, $V$ be stable rational filters with real coefficients that do not vanish on $[0,\omega_e]$. If $\bigl|\arg\frac VU(\omega_e)+\frac\pi2\bigr|\le\varepsilon$ (mod $\pi$), then
+\[ \sup_{0\le\omega\le\omega_e}\abs{\tau_V(\omega)-\tau_U(\omega)}\;\ge\;\frac{\pi/2-\varepsilon}{\omega_e}\ \text{samples}\;=\;\Bigl(\frac14-\frac{\varepsilon}{2\pi}\Bigr)\frac1{\fe}\ \text{seconds}. \]
+\end{proposition}
+\begin{proof}
+Real coefficients make $U(1)$ and $V(1)$ real, so $\arg(V/U)(0)\in\{0,\pi\}$ (mod $2\pi$). Take a continuous branch of $\vartheta(\omega)=\arg V-\arg U$, which exists because neither filter vanishes. Then $\vartheta(\omega_e)-\vartheta(0)=-\int_0^{\omega_e}(\tau_V-\tau_U)\dd\omega$, and the left side is at least $\pi/2-\varepsilon$ in modulus. Bound the integral by $\omega_e$ times the supremum.
+\end{proof}
+
+At $\fe=\SI{10}{Hz}$ the bound is about \SI{25}{ms}; the elliptic pair reaches about \SI{78}{ms} near DC. The FIR engine avoids the hypothesis, since its Hilbert kernel has a zero at DC (\cref{lem:type3}), but pays instead with a pure delay of the same order, $c_\delta/\fe$ \eqref{eq:fir-latency}. \emph{Either way, accurate quadrature down to $\fe$ costs time of order $1/\fe$.}
+
+\subsection{Focus band without breaking quadrature: Linkwitz--Riley}
+\label{sec:lr}
+
+A naive focus band applies a causal band-pass $G$ to the side path only. Its phase $\arg G$ then adds directly to the quadrature error. Near the band edges, where $\arg G$ approaches $\pm\SI{90}{\degree}$, the side becomes \emph{in phase} with the mid; that is, it pans. \Cref{fig:focus} shows inter-channel level differences above \SI{30}{dB} for a fourth-order Butterworth band-pass.
+
+\begin{lemma}[Linkwitz--Riley in-phase identity]
+\label{lem:lr}
+Let $\Xi(s)=s^2+\sqrt2s+1$. The fourth-order Linkwitz--Riley pair \cite{linkwitz1976} $\mathrm{LP}=1/\Xi^2$, $\mathrm{HP}=s^4/\Xi^2$ satisfies
+\[ \mathrm{LP}+\mathrm{HP}=\mathcal{P}:=\frac{\Xi(-s)}{\Xi(s)}\ \text{(all-pass)},\qquad
+\frac{\mathrm{LP}}{\mathcal{P}}\Big|_{s=\jj\Omega}=\frac{1}{1+\Omega^4},\qquad
+\frac{\mathrm{HP}}{\mathcal{P}}\Big|_{s=\jj\Omega}=\frac{\Omega^4}{1+\Omega^4}. \]
+Both ratios are real and non-negative. The identities survive the bilinear transform with $\Omega=\tan(\omega/2)/\tan(\omega_c/2)$. Digitally, $\mathcal{P}$ is the second-order all-pass whose denominator is the Butterworth biquad's, $\mathcal{P}(z)=\frac{a_2+a_1z^{-1}+z^{-2}}{1+a_1z^{-1}+a_2z^{-2}}$. For the second-order variant, $\Xi=s+1$, $\mathcal{P}=\mathrm{LP}-\mathrm{HP}=\frac{1-s}{1+s}$, and $-\mathrm{HP}/\mathcal{P}=\Omega^2/(1+\Omega^2)$.
+\end{lemma}
+\begin{proof}
+$\Xi(s)\Xi(-s)=(s^2+1)^2-2s^2=s^4+1$. Hence $\mathrm{LP}+\mathrm{HP}=\frac{1+s^4}{\Xi(s)^2}=\frac{\Xi(-s)}{\Xi(s)}$, and $\frac{\mathrm{LP}}{\mathcal{P}}=\frac{1}{\Xi(s)\Xi(-s)}=\frac1{1+s^4}$, which equals $\frac{1}{1+\Omega^4}$ at $s=\jj\Omega$; similarly for $\mathrm{HP}$. The bilinear transform is a rational substitution that maps the imaginary axis onto the unit circle, so rational identities and real-valuedness on the axis are preserved; $\Xi(-s)$ maps to the reversed denominator polynomial. The second-order case is analogous, with $(1+s)(1-s)=1-s^2$.
+\end{proof}
+
+\begin{theorem}[Exact quadrature with a Linkwitz--Riley focus]
+\label{thm:lr-focus}
+Let $\mathrm{HP}_L$ and $\mathcal{P}_L$ be the Linkwitz--Riley high-pass and all-pass at $\fL$, and $\mathrm{LP}_H$, $\mathcal{P}_H$ those at $\fH$. Set $\mathcal{P}_{LH}=\mathcal{P}_L\mathcal{P}_H$ and $Q=\mathrm{HP}_L\mathrm{LP}_H$, so that $Q=W\mathcal{P}_{LH}$ with $W$ from \eqref{eq:W}. Define
+\[ M=U\bigl(\mathcal{P}_{LH}+(\gM-1)Q\bigr)x,\qquad S=\sigma\gS\,V\,Q\,x. \]
+Then $M=U\mathcal{P}_{LH}\bigl(1+(\gM-1)W\bigr)x$ and $S/M=\sigma\tan(\Th/2)\,V/U$. The quadrature error of the processor equals that of the pair, $\le\varepsilon$, at every frequency. In particular, the ILD bound of \cref{prop:ild} holds globally, the mono fold-down magnitude is exactly $1+(\gM-1)W\in[\gM,1]$, and for $\lambda=0$ the mono fold-down is the all-pass $U\mathcal{P}_{LH}x$.
+\end{theorem}
+\begin{proof}
+By \cref{lem:lr}, $\mathrm{HP}_L=W_L\mathcal{P}_L$ and $\mathrm{LP}_H=W_H\mathcal{P}_H$ with real $W_L,W_H\ge0$; hence $Q=W\mathcal{P}_{LH}$. Substitute and divide.
+\end{proof}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig/fig_focus.pdf}
+  \caption{$|\ILD|$ of the IIR engine at $\theta=\SI{90}{\degree}$, $\lambda=0$, focus \SIrange{30}{250}{Hz}. Red: fourth-order Butterworth band-pass on the side path only (maximum \SI{36.7}{dB}). Blue: Linkwitz--Riley focus with the matching all-pass in the mid path (maximum \SI{0.016}{dB}, equal to the bound of \cref{prop:ild}).}
+  \label{fig:focus}
+\end{figure}
+
+\subsection{Phase-matching companion tracks}
+
+\begin{proposition}[Reference mode]
+\label{prop:reference}
+Let another track $k$ (e.g.\ a kick drum) be processed by the reference path alone, $k'=U\mathcal{P}_{LH}k$. Then the mono fold-down of the mix with $\lambda=0$ is
+\[ k'+M=U\mathcal{P}_{LH}(k+x), \]
+an all-pass-filtered copy of the unprocessed mono mix. The relative phase between kick and sub is therefore exactly as it would be without the processor.
+\end{proposition}
+\begin{proof}
+Linearity and commutativity of LTI operators.
+\end{proof}
+
+In the FIR engine the reference path is a pure delay, which the host's delay compensation handles automatically. In the IIR engine, a second instance in \emph{reference mode} on the kick restores the kick--sub relationship in mono, at the cost of the same dispersion on the kick's low end.
+
+\subsection{Rotation and numerical precision in the IIR engine}
+
+Since $V\approx\Hil U$ and $\Hil^2=-\mathcal{I}$, the common rotation is realised by running the pair on both the mid source $M_0=(\mathcal{P}_{LH}+(\gM-1)Q)x$ and the side source $Q x$:
+\[ M=\cos\varphi_0\,UM_0+\sin\varphi_0\,VM_0,\qquad S=\sigma\gS\bigl(\cos\varphi_0\,VQx-\sin\varphi_0\,UQx\bigr). \]
+For $\varphi_0=0$, one $U$ chain and one $V$ chain suffice. As with the FIR engine, the rotation is accurate only above $\fe$. Near DC the pair responses become real, so the mono magnitude tends to $\abs{\cos\varphi_0\pm\sin\varphi_0}$, where the sign is that of $(V/U)(1)=\pm1$.
+
+The largest coefficient satisfies $1-c_{\max}=8.5\times10^{-4}$ (\SI{48}{kHz}, $\fe=\SI{10}{Hz}$), so the poles are at radius $\sqrt{c_{\max}}\approx0.99957$. Running the default pair in single precision on a two-tone \SIlist{40;55}{Hz} input at $-6$/$-12$\,dBFS gives a rounding error of \SI{-115}{dBFS} RMS (\SI{-105}{dBFS} peak) relative to double precision, and rounding the coefficients to single precision raises $\varepsilon$ from \SI{0.1052}{\degree} to \SI{0.1058}{\degree}. Single-precision coefficients are acceptable. State variables should be kept in double precision, because the poles move closer to the unit circle at higher sample rates.
+
+% ==================================================================
+\section{Processor specification}
+\label{sec:spec}
+% ==================================================================
+
+\subsection{Signal flow}
+
+\Cref{fig:flow} shows the signal flow shared by both engines, and \cref{tab:engines} lists how each block is realised in each engine. Both realise \eqref{eq:law} with $\Pref=\mathcal{U}\Pf$.
+
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  >=Stealth, node distance=5mm and 5mm,
+  blk/.style={draw, rounded corners=1.5pt, minimum height=8mm, minimum width=10mm, align=center, font=\small, fill=white, inner sep=2.5pt},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=5mm, font=\small},
+  lab/.style={font=\footnotesize, inner sep=1pt}
+]
+\node[blk] (src) {source\\select};
+\node[blk, right=7mm of src, yshift=9mm] (P) {$\Pf$\\{\footnotesize focus AP}};
+\node[blk, right=7mm of src, yshift=-9mm] (Q) {$\mathcal{Q}=\Wop\Pf$\\{\footnotesize focus filter}};
+\node[sum, right=8mm of P] (add) {$+$};
+\node[blk, right=9mm of add] (U) {$\mathcal{U}$};
+\node[blk] (V) at (Q -| U) {$\mathcal{V}\approx\Hil\,\mathcal{U}$};
+\node[blk, right=of V] (gs) {$\times\sigma\gS$};
+\node[blk, minimum height=26mm, anchor=west] (rot) at ($(gs.east)!0.5!(gs.east|-U.east)+(6mm,0)$) {$\Rot_{\varphi_0}$\\{\footnotesize common}\\{\footnotesize rotation}};
+\node[blk, right=6mm of rot, minimum height=26mm] (ms) {$L=M+S$\\[2pt]$R=M-S$};
+\node[blk, right=6mm of ms, minimum height=26mm] (out) {gain,\\monitor};
+
+\draw[->] ($(src.west)+(-5mm,0)$) node[left,lab]{$L_\mathrm{in},R_\mathrm{in}$} -- (src);
+\draw[->] (src.east) -- ++(2.5mm,0) |- (P.west) node[pos=0.75,above,lab]{$x$};
+\draw[->] (src.east) -- ++(2.5mm,0) |- (Q.west);
+\draw[->] (P) -- (add);
+\draw[->] (Q.east) -- ++(2.5mm,0) coordinate (qsplit) -- (V.west);
+\draw[->] (qsplit) -| (add.south) node[pos=0.8,right,lab]{$\gM-1$};
+\draw[->] (add) -- (U) node[midway,above,lab]{$M_0$};
+\draw[->] (V) -- (gs);
+\draw[->] (U.east) -- (U.east -| rot.west) node[midway,above,lab]{$M$};
+\draw[->] (gs.east) -- (gs.east -| rot.west) node[midway,above,lab]{$S$};
+\draw[->] (rot) -- (ms);
+\draw[->] (ms) -- (out);
+\draw[->] (out.east) -- ++(5mm,0) node[right,lab]{$L,R$};
+\draw[->,dashed] (src.south) -- ++(0,-15mm) coordinate (d1) -| (ms.south);
+\node[lab, below=1pt] at ($(d1)!0.5!(d1 -| ms.south)$) {input side $S_\mathrm{in}$ via $\Rot_{\varphi_0}\Pref$ (optional)};
+\end{tikzpicture}}
+\caption{Signal flow common to both engines. The overall reference all-pass of \cref{def:law} is $\Pref=\mathcal{U}\Pf$. The engine determines how each block is realised (\cref{tab:engines}). For $\varphi_0=0$ the rotation block is the identity.}
+\label{fig:flow}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Realisation of the blocks of \cref{fig:flow}.}
+\label{tab:engines}
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule
+ & Linear-phase (FIR) & Zero-latency (IIR)\\
+\midrule
+focus all-pass $\Pf$ & identity & $\mathcal{P}_{LH}=\mathcal{P}_L\mathcal{P}_H$ (LR all-passes; identity if focus off)\\
+focus filter $\mathcal{Q}$ & zero-phase $W$ & $\mathrm{HP}_L\,\mathrm{LP}_H=W\mathcal{P}_{LH}$ (Linkwitz--Riley)\\
+$\mathcal{U}$, $\mathcal{V}$ & $z^{-D}$ and $z^{-D}\Hil$; realised jointly with $\mathcal{Q}$ as the kernels $a$, $b$, $h$ & polyphase pair $U$, $V$ (\cref{prop:iir-ripple})\\
+overall $\Pref$ & $z^{-D}$ & $U\mathcal{P}_{LH}$\\
+latency & $D(+B)$ samples, $D/\fs\approx c_\delta/\fe$ & $0$\\
+quadrature error & $0$ (exact, \cref{thm:fir-exact}) & $\le\varepsilon$ (\cref{thm:lr-focus})\\
+mono fold-down, $\lambda=0$ & $x[n-D]$ exactly & $U\mathcal{P}_{LH}x$ (all-pass, dispersive)\\
+cost & 1--3 partitioned convolutions & $2n$ to $4n$ sections\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Parameters}
+
+\begin{table}[t]
+\centering
+\caption{Parameters. ``Auto.'' marks parameters that are automatable with sample-accurate smoothing; the others are structural and trigger a redesign with crossfade.}
+\label{tab:params}
+\small
+\begin{tabularx}{\textwidth}{@{}l c Y l c@{}}
+\toprule
+Parameter & Symbol & Range & Default & Auto.\\
+\midrule
+Width & $\theta$ & \SIrange{0}{90}{\degree} (shown as 0--100\,\%) & \SI{90}{\degree} & yes\\
+Level law & $\lambda$ & $[0,1]$; presets Mono-locked $0$, Balanced $\frac12$, Power-locked $1$ & $0$ & yes\\
+Mono phase & $\varphi_0$ & \SIrange{-180}{180}{\degree} (exact only above $\fe$) & \SI{0}{\degree} & yes\\
+Orientation & $\sigma$ & L leads ($\sigma=-1$) / R leads ($\sigma=+1$) & L leads & yes$^{a}$\\
+Engine & --- & Linear-phase (FIR) / Zero-latency (IIR) & Linear-phase & no\\
+Accuracy edge & $\fe$ & \SIrange{5}{60}{Hz} & FIR 20, IIR \SI{10}{Hz} & no\\
+FIR tolerance & $\delta$ & 1, 0.5, 0.1, 0.01 dB; sets $\beta$ and $N$ (\cref{tab:fir}) & \SI{0.1}{dB} & no\\
+IIR order & $n$ & 6--16, or auto: least $n$ with $\varepsilon\le\varepsilon_\mathrm{target}$ & 12 & no\\
+Focus & --- & off / on & off & no\\
+Focus low edge & $\fL$ & \SIrange{15}{200}{Hz} or off; keep $\fe\le\fL/2$ & \SI{30}{Hz} & no\\
+Focus high edge & $\fH$ & \SIrange{60}{2000}{Hz} or off & \SI{250}{Hz} & no\\
+Focus slope & $p$ & 12 dB/oct (LR2) / 24 dB/oct (LR4) & 24 & no\\
+Source & --- & Mid $\frac12(L_\mathrm{in}+R_\mathrm{in})$ / Left / Right & Mid & no\\
+Keep input side & $\kappa$ & on / off: $S\mathrel{+}=\kappa\,\Rot_{\varphi_0}\Pref S_\mathrm{in}$ & on & yes\\
+Output gain & $g_\mathrm{o}$ & \SIrange{-24}{12}{dB} & \SI{0}{dB} & yes\\
+Monitor & --- & Stereo / Mono / Side / Reference (\cref{sec:modes}) & Stereo & no\\
+\bottomrule
+\multicolumn{5}{@{}l}{\footnotesize $^{a}$ switched by a \SI{20}{ms} crossfade of $\sigma$ through $0$.}
+\end{tabularx}
+\end{table}
+
+\Cref{tab:params} lists the parameters. Width is exposed as a percentage $w\in[0,100]$ with $\theta=\frac{\pi}{2}\frac{w}{100}$. An alternative mapping $\theta=\arccos(1-w/100)$ makes the correlation reading linear in $w$; the choice is cosmetic. Widths beyond \SI{90}{\degree} are deliberately excluded. They would make $\rho$ negative, and for $\lambda>0$ they would push the mono loss beyond \SI{3.01}{dB} (\cref{thm:conservation}).
+
+\paragraph{Why $\lambda=0$ by default.}
+On loudspeakers, low frequencies reach the listener essentially as the mono fold-down (\cref{prop:speakers} below). The mono-locked law therefore keeps the perceived low-end level on speakers and on mono club systems independent of the width setting, and it lets width be automated freely (\cref{prop:automation}). The price is \SI{+3.01}{dB} more stereo power at full width, which is audible on headphones.
+
+\begin{proposition}[Loudspeaker crosstalk]
+\label{prop:speakers}
+Model a symmetric two-loudspeaker setup at low frequencies in the free field. Each ear receives its own speaker and the opposite speaker delayed by the interaural time difference $\tau$, and head shadowing is negligible because the head is acoustically small. Then the mid and side components at the ears are
+\[ E_M=(1+\ee^{-\jj\omega\tau})M,\qquad E_S=(1-\ee^{-\jj\omega\tau})S,\qquad \frac{\abs{E_S}}{\abs{E_M}}=\tan\frac{\omega\tau}{2}\cdot\frac{\abs S}{\abs M}. \]
+\end{proposition}
+\begin{proof}
+$e_l=L+\ee^{-\jj\omega\tau}R$ and $e_r=R+\ee^{-\jj\omega\tau}L$. Form $\frac12(e_l\pm e_r)$ and use $\abs{1\pm\ee^{-\jj x}}=2\abs{\cos(x/2)}$ or $2\abs{\sin(x/2)}$, respectively.
+\end{proof}
+
+For a $\pm\SI{30}{\degree}$ setup, Woodworth's formula \cite{woodworth1938} gives $\tau=\frac{a}{c}(\vartheta+\sin\vartheta)\approx\SI{0.26}{ms}$ ($a=\SI{8.75}{cm}$). At full quadrature ($\abs S=\abs M$) the side at the ears is then \SI{-32.2}{dB}, \SI{-29.7}{dB}, \SI{-26.2}{dB} and \SI{-21.7}{dB} relative to the mid at \SIlist{30;40;60;100}{Hz}. In this idealised model, loudspeaker listeners hear the low end almost entirely through the mono fold-down. Room reflections add some decorrelation, so the model overstates the collapse in real rooms. On headphones there is no crosstalk, and the ears receive the full \SI{90}{\degree} IPD. The interaural time difference equivalent to that IPD, $1/(4f)$ (\SI{6.25}{ms} at \SI{40}{Hz}), lies far outside the range produced by natural sources (below about \SI{0.7}{ms}). Consistent with the literature on spatial hearing \cite{blauert1997}, it is heard as width or diffuseness rather than as a lateral source position.
+
+\subsection{Modes}
+\label{sec:modes}
+
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Engine.] \emph{Linear-phase} (default; exact quadrature, exact delayed mono, latency $D$) for mixing and rendering. \emph{Zero-latency} for live playing and tracking. It has dispersive mono (\cref{fig:iir}b), quadrature error $\le\varepsilon$, and needs \emph{reference mode} on companion tracks to keep their mono alignment.
+  \item[Level-law presets.] Mono-locked ($\lambda=0$), Balanced ($\lambda=\frac12$), Power-locked ($\lambda=1$); see \cref{thm:conservation}.
+  \item[Classic preset.] $\lambda=1$, $\theta=\SI{90}{\degree}$, $\sigma=-1$, $\varphi_0=\SI{45}{\degree}$, focus off: $L=x$, $R=\Hil x$ (\cref{cor:classic}).
+  \item[Monitor.] \emph{Stereo}: normal output. \emph{Mono}: $(M,M)$, to audition the fold-down. \emph{Side}: $(S,-S)$, to audition what is added. \emph{Reference}: $(\Pref x,\Pref x)$ with no widening, used for phase-matching companion tracks (\cref{prop:reference}). In the FIR engine it is a delay only.
+  \item[Source.] Mid, Left or Right of the input. When \emph{keep input side} is on, the input side passes through the same reference path (and rotation) as the mid, so an already-stereo input keeps its original image and the generated quadrature side is added to it. The mono fold-down is unaffected by this option.
+\end{description}
+
+\subsection{Derived read-outs}
+
+The interface should display: the theoretical correlation $\cos\theta$ and the measured Pearson correlation of the output; the latency ($D$ or $D+B$ samples, and in ms); the FIR length $N$ or the IIR order $n$ with its $\varepsilon$ and ILD bound; and the in-band mono and stereo power gains $\lambda\cdot20\log_{10}\cos\frac\theta2$ and $-(1-\lambda)\cdot20\log_{10}\cos\frac\theta2$.
+
+% ==================================================================
+\section{Implementation notes}
+\label{sec:impl}
+% ==================================================================
+
+The target is a Rust plug-in (e.g.\ built with \texttt{nih-plug}), but nothing below depends on the framework.
+
+\begin{itemize}
+  \item \textbf{Design at initialisation.} Coefficients (\cref{prop:iir-ripple}) and kernels ($h$, $a$, $b$) depend on $\fs$, $\fe$, $\delta$ and the focus edges. Compute them when the plug-in is initialised and whenever a structural parameter changes, never in the audio callback. Evaluate the theta series to $|{\rm term}|<10^{-30}$ (a few terms suffice) and compute $K(k)$ with an AGM routine in \texttt{f64}. The complementary modulus $\sqrt{1-k^2}$ is small when $\fe/\fs$ is small, so compute $1-k^2$ directly rather than by subtraction from rounded values.
+  \item \textbf{Structural changes.} Design new kernels or coefficients on a background thread, then swap with a \SI{20}{ms} equal-gain crossfade between old and new outputs. By \cref{thm:fir-exact}(ii), with $\lambda=0$ both outputs have the same mono fold-down, so the crossfade is mono-transparent. Changing $\fe$ or $\delta$ in the FIR engine changes $D$; report it with \texttt{set\_latency\_samples} and document that some hosts re-sync only on transport stop.
+  \item \textbf{Smoothing.} Smooth $\theta$, $\lambda$, $\varphi_0$ and $g_\mathrm{o}$ linearly over \SI{20}{ms}, and evaluate $\gM$, $\gS$, $\cos\varphi_0$, $\sin\varphi_0$ per sample from the smoothed values. Implement an orientation switch as a crossfade of $\sigma$ from $\pm1$ to $\mp1$; it passes through $S=0$ and never affects the mono fold-down.
+  \item \textbf{FIR convolution.} Use uniformly partitioned overlap-save (block $B=256$ or $512$) with one forward real FFT and one inverse FFT per kernel actually in use (\texttt{realfft}/\texttt{rustfft}). Precompute kernel spectra. Exploit the zero even taps of $h$ only in a time-domain head section.
+  \item \textbf{IIR sections.} Implement \eqref{eq:section} with \texttt{f64} state. Each section needs two past inputs and two past outputs; the $z^{-1}$ in $V$ is one extra state. Denormals can appear in the decaying recursions after silence: enable flush-to-zero/denormals-are-zero on x86 for the duration of the callback, or inject an alternating $\pm10^{-30}$ dither.
+  \item \textbf{Linkwitz--Riley blocks.} Implement $\mathrm{HP}_L$ as two cascaded identical Butterworth biquads, $\mathcal{P}_L$ as the biquad all-pass with reversed numerator (\cref{lem:lr}), and similarly for the high edge. Evaluate the products as cascades: expanding them into single fourth-order polynomials is numerically ill-conditioned near \SI{30}{Hz} at \SI{48}{kHz}. In our tests the expanded form showed all-pass errors around $10^{-5}$, against $10^{-11}$ for cascades.
+  \item \textbf{Real-time safety.} No allocation, locking or FFT planning in the callback; all buffers are sized at initialisation for the maximum $N$.
+\end{itemize}
+
+% ==================================================================
+\section{Verification plan}
+\label{sec:verify}
+% ==================================================================
+
+Every property proved above has an automated test (\cref{tab:tests}). Inputs are white noise, band-limited noise in the focus band, sine sweeps \SIrange{5}{2000}{Hz} and a two-tone sub signal. Parameter values include random automation trajectories.
+
+\begin{table}[ht]
+\centering
+\caption{Test matrix. ``f32'' means the plug-in's single-precision output path.}
+\label{tab:tests}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm} Y Y@{}}
+\toprule
+Property & Test & Pass criterion\\
+\midrule
+\Cref{thm:fir-exact}(ii), \cref{prop:automation} & FIR, $\lambda=0$, $\varphi_0=0$, random $\theta[n]$, $\sigma[n]$, focus on/off: compare $\frac12(L+R)$ with $x[n-D_\mathrm{tot}]$ & $\max\abs{\cdot}\le2^{-22}$ relative (f32)\\
+\Cref{thm:fir-exact}(i) & FIR, sweep, all parameter grids: per-frequency ILD & $\le10^{-4}$\,dB\\
+\Cref{thm:law}(c),(f) & in-band noise, $\theta\in\{0,30,60,90\}^\circ$: Pearson $r$ of $L,R$ & $\abs{r-\cos\theta}\le0.005$\\
+\Cref{thm:conservation} & in-band sine: mono and stereo power gains vs.\ $\lambda$ & $\pm0.01$\,dB of formula\\
+\Cref{prop:iir-ripple} & pair response on a dense log grid over $[\fe,\fs/2-\fe]$ & error $\le\varepsilon+10^{-6}$\,deg; \cref{tab:coef} reproduced to $10^{-12}$\\
+\Cref{prop:ild}, \cref{thm:lr-focus} & IIR, focus on, $\theta=90^\circ$: ILD over sweep & $\le$ bound $+10^{-3}$\,dB\\
+\Cref{lem:lr} & cascaded LR responses on a dense grid & both $\abs{\mathrm{LP}+\mathrm{HP}-\mathcal{P}}$ and $\abs{\Im(\mathrm{HP}/\mathcal{P})}$ $\le10^{-9}$\\
+\Cref{prop:reference} & IIR: kick in reference mode plus sub in processor; compare with $U\mathcal{P}_{LH}(k+x)$ & $\le2^{-20}$ relative\\
+Latency & impulse at $n=0$: mid-path peak position & exactly $D_\mathrm{tot}$ (FIR), $0$ (IIR)\\
+\Cref{prop:peaks}(i) & in-band sine amplitude per channel & $A\gM/\cos(\theta/2)\pm0.01$\,dB\\
+Robustness & \SI{60}{s} silence after a burst; NaN/Inf/denormal scan; structural parameter changes under load & no denormals, no NaN, no allocation\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+% ==================================================================
+\appendix
+\section{Reference coefficients}
+\label{app:coef}
+% ==================================================================
+
+\Cref{tab:coef} gives the default pair ($n=12$, $\fe=\SI{10}{Hz}$) as test vectors, computed with \cref{prop:iir-ripple} in double precision. Sections are listed in ascending order of coefficient; the order within a chain does not affect the response.
+
+\begin{table}[h]
+\centering
+\caption{Default quadrature-pair coefficients $c_i$ ($n=12$, $\fe=\SI{10}{Hz}$). $V$ additionally contains $z^{-1}$.}
+\label{tab:coef}
+\small
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+ & \multicolumn{1}{c}{\SI{44.1}{kHz} ($\varepsilon=\SI{0.0969}{\degree}$)} & \multicolumn{1}{c}{\SI{48}{kHz} ($\varepsilon=\SI{0.1052}{\degree}$)} & \multicolumn{1}{c}{\SI{96}{kHz} ($\varepsilon=\SI{0.1938}{\degree}$)}\\
+\midrule
+$U$ & 0.094456101287 & 0.096350244413 & 0.112384279206\\
+    & 0.549157898716 & 0.555922161153 & 0.608877893391\\
+    & 0.846122488600 & 0.850851868404 & 0.884809068127\\
+    & 0.954239732207 & 0.956310876494 & 0.970142353094\\
+    & 0.987077970335 & 0.987831511234 & 0.992567968952\\
+    & 0.996860045058 & 0.997075114729 & 0.998368103917\\
+\midrule
+$V$ & 0.315423262994 & 0.320637658006 & 0.363292119150\\
+    & 0.729163714864 & 0.735375629024 & 0.781877627919\\
+    & 0.915325121243 & 0.918558110617 & 0.940907631145\\
+    & 0.975546253851 & 0.976817639621 & 0.985043153527\\
+    & 0.993340624278 & 0.993766749606 & 0.996378735399\\
+    & 0.999080119338 & 0.999145505698 & 0.999534330564\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\section{Notation}
+\label{app:notation}
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+$\fs$, $\omega$ & sample rate; normalised angular frequency \\
+$M,S$ & mid $\frac12(L+R)$ (equal to the mono fold-down), side $\frac12(L-R)$\\
+$P$, $\rho$ & stereo power density, spectral correlation (\cref{def:stereo})\\
+$\Hil$, $\Rot_\varphi$ & Hilbert transformer, phase rotator $\cos\varphi\,\mathcal{I}+\sin\varphi\,\Hil$\\
+$\theta$, $\Th(\omega)$ & width angle, effective width \eqref{eq:effwidth}\\
+$\lambda$, $\gM$, $\gS$ & level law and the gains \eqref{eq:gains}\\
+$\sigma$, $\varphi_0$ & orientation, common rotation\\
+$W$, $\fL$, $\fH$, $p$ & focus profile \eqref{eq:W}, its edges and slope order\\
+$\Pref$, $\Pf$ & reference all-pass ($z^{-D}$ or $U\mathcal{P}_{LH}$); focus all-pass ($\mathcal{P}_{LH}$ in the IIR engine)\\
+$\fe$ & accuracy edge: lowest frequency with accurate quadrature\\
+$N=2D+1$, $\beta$, $\delta$ & FIR length, Kaiser parameter, amplitude tolerance (dB)\\
+$U,V$, $n$, $\varepsilon$ & IIR quadrature pair, number of coefficients, quadrature error\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ------------------------------------------------------------------
+\begin{thebibliography}{9}
+\bibitem{oppenheim2010} A.~V. Oppenheim and R.~W. Schafer, \emph{Discrete-Time Signal Processing}, 3rd ed. Pearson, 2010.
+\bibitem{hahn1996} S.~L. Hahn, \emph{Hilbert Transforms in Signal Processing}. Artech House, 1996.
+\bibitem{kaiser1974} J.~F. Kaiser, ``Nonrecursive digital filter design using the $I_0$-sinh window function,'' in \emph{Proc. IEEE Int. Symp. Circuits and Systems}, 1974.
+\bibitem{valenzuela1983} R.~A. Valenzuela and A.~G. Constantinides, ``Digital signal processing schemes for efficient interpolation and decimation,'' \emph{IEE Proceedings G}, vol.~130, no.~6, 1983.
+\bibitem{lutovac2001} M.~D. Lutovac, D.~V. Tošić and B.~L. Evans, \emph{Filter Design for Signal Processing Using MATLAB and Mathematica}. Prentice Hall, 2001.
+\bibitem{vaidyanathan1993} P.~P. Vaidyanathan, \emph{Multirate Systems and Filter Banks}. Prentice Hall, 1993.
+\bibitem{hiir} L.~de Soras, \emph{HIIR: an oversampling and Hilbert transform library} (polyphase IIR half-band filters), open-source software.
+\bibitem{niemitalo} O.~Niemitalo, notes on polyphase IIR Hilbert transformers (90-degree phase-difference all-pass pairs), online.
+\bibitem{linkwitz1976} S.~H. Linkwitz, ``Active crossover networks for noncoincident drivers,'' \emph{J. Audio Eng. Soc.}, vol.~24, no.~1, 1976.
+\bibitem{gardner1995} W.~G. Gardner, ``Efficient convolution without input--output delay,'' \emph{J. Audio Eng. Soc.}, vol.~43, no.~3, 1995.
+\bibitem{blauert1997} J.~Blauert, \emph{Spatial Hearing: The Psychophysics of Human Sound Localization}, rev. ed. MIT Press, 1997.
+\bibitem{woodworth1938} R.~S. Woodworth, \emph{Experimental Psychology}. Holt, 1938.
+\end{thebibliography}
+
+\end{document}
