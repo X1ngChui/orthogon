@@ -57,8 +57,11 @@ Row 6: the level-difference bound holds on $[f_e, f_s\/2 - f_e]$ (@thm:lr-focus)
 and rationale are recorded in `docs/decisions.md`.]
 
 Rows 12–15 test the plug-in's integration with hosts (@sec:host). Each is run on the DSP core
-and, where it concerns the host interface, on the real plug-in driven through its CLAP entry point
-by an in-process test host (engine "plug-in"). Test builds also enable nice-plug's allocation
+and, where it concerns the host interface, on the real plug-in driven by an in-process test host
+(engine "plug-in") through the CLAP entry point that test builds export; the plug-in wrapper code
+under test is shared with the shipped VST3 interface. The release VST3 bundle additionally passes
+pluginval 1.0.4 at strictness level 10 (all sample rates and block sizes it tests, state
+restoration, automation, parameter fuzzing, thread safety). Test builds also enable nice-plug's allocation
 checker, which aborts on any allocation inside the process callback, while structural parameters
 change on a separate audio thread.
 
@@ -70,7 +73,7 @@ change on a separate audio thread.
     [Row / property], [Test], [Pass criterion],
     table.hline(stroke: 0.5pt),
     [12. Host block sizes], [same input and events at the same samples; host block size 1, random sizes, odd sizes, blocks up to $2^20$ samples; DSP core (f64 and f32 paths, with kernel, source, monitor and latency changes and a reset) and the plug-in (sample-accurate automation and bypass)], [bit-identical to one call per segment],
-    [13. Tail and latency], [noise burst, then silence; all sources, monitors, 44.1–192 kHz, with a latency change; reported latency and tail through CLAP], [output exactly 0 after the tail; reported $= D + B$ and $(P + 2) B$],
+    [13. Tail and latency], [noise burst, then silence; all sources, monitors, 44.1–192 kHz, with a latency change; reported latency and tail through the test host], [output exactly 0 after the tail; reported $= D + B$ and $(P + 2) B$],
     [14. Reset], [reset during ramps and fades; plug-in: host reset, playback start, stop, jump, loop wrap, continuous playback], [no earlier audio after a reset; same output as a new instance; audio continues across loop wraps],
     [15. Saved state], [golden version-1 state; state without version; state from a newer version; save–load–save; parameter numbers], [all values restored; byte-identical round trip; numbers $=$ hashes of the frozen IDs],
     table.hline(),

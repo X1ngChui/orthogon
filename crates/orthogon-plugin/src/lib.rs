@@ -1,7 +1,9 @@
 //! # orthogon-plugin
 //!
-//! The Orthogon VST3 and CLAP plug-in: a thin nice-plug wrapper around [`engine::Engine`], which
-//! holds everything that runs on the audio thread and is tested without a host.
+//! The Orthogon VST3 plug-in: a thin nice-plug wrapper around [`engine::Engine`], which holds
+//! everything that runs on the audio thread and is tested without a host. Test builds also export
+//! a CLAP entry point (feature `clap-test-host`), through which the test suite drives the real
+//! wrapper in-process; the shipped plug-in is VST3 only.
 //!
 //! * [`brand`] – vendor and product identity (one constant, all IDs derived from it);
 //! * [`params`] – host parameters with frozen IDs, and their DSP snapshot;
@@ -137,17 +139,15 @@ impl Plugin for Orthogon {
     }
 }
 
+/// CLAP metadata, for the in-process test host only (feature `clap-test-host`); the shipped
+/// plug-in is VST3 only (decision D27).
+#[cfg(feature = "clap-test-host")]
 impl ClapPlugin for Orthogon {
     const CLAP_ID: &'static str = brand::CLAP_ID;
     const CLAP_DESCRIPTION: Option<&'static str> = Some(brand::DESCRIPTION);
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[
-        ClapFeature::AudioEffect,
-        ClapFeature::Stereo,
-        ClapFeature::Utility,
-        ClapFeature::Mixing,
-    ];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo];
 }
 
 impl Vst3Plugin for Orthogon {
@@ -159,5 +159,6 @@ impl Vst3Plugin for Orthogon {
     ];
 }
 
-nice_export_clap!(Orthogon);
 nice_export_vst3!(Orthogon);
+#[cfg(feature = "clap-test-host")]
+nice_export_clap!(Orthogon);

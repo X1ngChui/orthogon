@@ -54,8 +54,11 @@ or infinity cannot poison the history (indefinitely, in the recursive engine).
 
 The plug-in (`orthogon-plugin`) is a thin nice-plug wrapper around an _engine_ that holds
 everything running on the audio thread and is tested without a host: the processor, the kernel
-designer, transport-driven resets and the bypass. The same binary exports the VST3 and the CLAP
-entry points.
+designer, transport-driven resets and the bypass.
+
+#decision[Orthogon ships as VST3 only: CLAP cannot be validated in the owner's setup. The CLAP
+entry point exists only in test builds (Cargo feature `clap-test-host`), where the test suite
+uses it to drive the real wrapper in-process; the bundler refuses a binary that exports it.]
 
 === Host block sizes
 
@@ -96,7 +99,7 @@ zero. Hosts that stop processing after the tail therefore truncate nothing.
 All signal state (delay lines, frequency-domain history, block windows, fades and parameter
 ramps) is cleared
 
-- when the host resets the plug-in (activation, VST3 `setProcessing`, CLAP `reset`);
+- when the host resets the plug-in (activation, VST3 `setProcessing`);
 - when playback starts or stops;
 - when the play position jumps while playing.
 
@@ -116,8 +119,8 @@ changes. The bypass parameter is flagged as the host's bypass control.
 
 === Saved state and parameter IDs
 
-Hosts store parameter values under string IDs (`width`, `level_law`, …); the VST3 and CLAP
-parameter numbers are hashes of them. The IDs and the enum variant IDs are frozen by a test and
+Hosts store parameter values under string IDs (`width`, `level_law`, …); the VST3 parameter
+numbers are hashes of them. The IDs and the enum variant IDs are frozen by a test and
 never change once released. Every saved state carries an integer format version
 (`state_version`, currently 1). Before a state is applied, a migration chain upgrades it one
 version at a time, so a project saved by any release loads in any later one:

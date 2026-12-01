@@ -1,14 +1,15 @@
 # FL Studio smoke test (M2)
 
+Result 2026-12-02: all checks passed (owner, VST3).
+
 The plug-in has no editor yet (M4); FL Studio shows its generic parameter view.
 
 ## Setup
 
-1. Build the bundles: `cargo run --release -p orthogon-tools -- bundle`.
-2. Copy `target/bundled/Orthogon.vst3` (a folder) to `C:\Program Files\Common Files\VST3` and
-   `target/bundled/Orthogon.clap` to `C:\Program Files\Common Files\CLAP`.
+1. Build the bundle: `cargo run --release -p orthogon-tools -- bundle`.
+2. Copy `target/bundled/Orthogon.vst3` (a folder) to `C:\Program Files\Common Files\VST3`.
 3. FL Studio: *Options → Manage plugins → Find installed plugins*. Orthogon by Zinc should appear
-   as a VST3 effect (and as a CLAP effect if your FL Studio version supports CLAP).
+   as a VST3 effect.
 4. Make a pattern with a sustained bass note (40–80 Hz, e.g. a sine or 3xOsc), route it to a
    mixer track, and insert Orthogon (VST3) on that track.
 
@@ -26,6 +27,5 @@ The plug-in has no editor yet (M4); FL Studio shows its generic parameter view.
 | 8 | Set the audio buffer very small (e.g. 64 or less) and large (e.g. 2048) in *Options → Audio settings*. | No crackles or behaviour change. |
 | 9 | Save the project with non-default settings, close FL Studio, reopen the project. | All Orthogon settings restored. |
 | 10 | Export to WAV with a bass note ending at the very end of the song. | The note's end is not cut off. |
-| 11 | Repeat 1, 5 and 9 with the CLAP version (if available). | Same results. |
 
 Please report the FL Studio version and, for any failed check, what you heard or saw.

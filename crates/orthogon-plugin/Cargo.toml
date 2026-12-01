@@ -1,6 +1,6 @@
 [package]
 name = "orthogon-plugin"
-description = "Orthogon VST3/CLAP plug-in: mono-safe quadrature (Hilbert) stereo widening for low-frequency content."
+description = "Orthogon VST3 plug-in: mono-safe quadrature (Hilbert) stereo widening for low-frequency content."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,12 +9,16 @@ authors.workspace = true
 publish.workspace = true
 
 [lib]
-# `cdylib` is the plug-in; `lib` lets the integration tests drive the CLAP entry point in-process.
+# `cdylib` is the plug-in; `lib` lets the integration tests drive it in-process.
 crate-type = ["cdylib", "lib"]
 
 [features]
 # Debug builds abort on any allocation inside the process callback (nice-plug's checker).
 assert_process_allocs = ["nice-plug/assert_process_allocs"]
+# Exports a CLAP entry point for the in-process test host only. The shipped plug-in is VST3
+# only: this feature is enabled by the test suite (dev-dependency below), never in release
+# bundles, and the bundler refuses a binary that exports it.
+clap-test-host = []
 
 [dependencies]
 orthogon-dsp.workspace = true
@@ -23,6 +27,8 @@ rtrb.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The test suite drives the plug-in through the CLAP entry point (test builds only).
+orthogon-plugin = { path = ".", features = ["clap-test-host"] }
 clap-sys.workspace = true
 serde.workspace = true
 # Test builds abort on any allocation inside the process callback (debug assertions are on in

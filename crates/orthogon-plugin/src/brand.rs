@@ -20,7 +20,8 @@ pub const VENDOR: &str = "Zinc";
 /// Product name shown by hosts and used for the bundle file names.
 pub const PRODUCT: &str = "Orthogon";
 
-/// CLAP plug-in ID, `com.<vendor>.<product>` in lower case: `com.zinc.orthogon`.
+/// Reverse-domain plug-in ID, `com.<vendor>.<product>` in lower case: `com.zinc.orthogon`. Used
+/// as the CLAP ID by the in-process test host (the shipped plug-in is VST3 only).
 pub const CLAP_ID: &str = derived_str!(
     ("com.", false),
     (VENDOR, true),
@@ -39,7 +40,7 @@ pub const URL: &str = derived_str!(
 /// Support e-mail address. *Placeholder.*
 pub const EMAIL: &str = derived_str!(("support@", false), (VENDOR, true), (".invalid", false));
 
-/// One-line description (CLAP).
+/// One-line description.
 pub const DESCRIPTION: &str = "Mono-safe quadrature stereo widener for sub-bass";
 
 /// VST3 class ID, generated once at random on 2026-12-01 (`AF8DC568-B11C-67A4-E7B8-4125E067B231`).

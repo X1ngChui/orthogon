@@ -9,8 +9,8 @@
 //!   the test suite (`ORTHOGON_VERIFY_DIR`) into the document's `verification.json`.
 //! * `bench-report [out-file]` – collects criterion's estimates into the document's
 //!   `bench.json` (run `cargo bench -p orthogon-dsp --bench dsp` first).
-//! * `bundle [out-dir]` – builds the plug-in (release) and lays out `Orthogon.vst3` and
-//!   `Orthogon.clap` (default `target/bundled`).
+//! * `bundle [out-dir]` – builds the plug-in (release) and lays out the VST3 bundle
+//!   `Orthogon.vst3` (default `target/bundled`).
 
 mod bundle;
 mod calibrate;
