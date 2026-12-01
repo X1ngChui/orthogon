@@ -5,7 +5,8 @@
 
 use nice_plug::prelude::*;
 use orthogon_plugin::params::{
-    MonitorChoice, OrientationChoice, OrthogonParams, SlopeChoice, SourceChoice, ToleranceChoice,
+    EngineChoice, MonitorChoice, OrientationChoice, OrthogonParams, SlopeChoice, SourceChoice,
+    ToleranceChoice,
 };
 
 /// (string ID, kind). Append only.
@@ -27,6 +28,10 @@ const FROZEN: &[(&str, &str)] = &[
     ("source", "enum"),
     ("monitor", "enum"),
     ("bypass", "bool"),
+    ("engine", "enum"),
+    ("iir_edge", "float"),
+    ("iir_auto_order", "bool"),
+    ("iir_order", "int"),
 ];
 
 /// (parameter, current variant IDs, frozen variant IDs).
@@ -50,6 +55,11 @@ fn frozen_variants() -> Vec<Variants> {
             &["1db", "0.5db", "0.1db", "0.01db"],
         ),
         ("focus_slope", SlopeChoice::ids(), &["12db", "24db"]),
+        (
+            "engine",
+            EngineChoice::ids(),
+            &["linear-phase", "zero-latency"],
+        ),
         ("source", SourceChoice::ids(), &["mid", "left", "right"]),
         (
             "monitor",

@@ -8,12 +8,15 @@
 //!
 //! * [`design`] – filter design (Kaiser windows, Hilbert FIR, focus profile and kernels);
 //! * [`fir`] – the linear-phase engine (partitioned convolution);
+//! * [`iir`] – the zero-latency engine (elliptic quadrature all-pass pair, Linkwitz–Riley
+//!   focus profile with the infrasonic guard);
 //! * [`simd`] – portable SIMD kernels (`fearless_simd`, runtime dispatch by the library);
 //! * [`processor`] – smoothing, gains, source/monitor selection, crossfades;
 //! * [`law`], [`readout`] – the widening law and the closed-form read-outs.
 
 pub mod design;
 pub mod fir;
+pub mod iir;
 pub mod law;
 pub mod params;
 pub mod processor;
@@ -22,8 +25,9 @@ pub mod simd;
 pub mod smoothing;
 
 pub use fir::{FirDesignSpec, FirKernelSet};
-pub use params::{AutoParams, Monitor, Orientation, Source};
-pub use processor::{Processor, ProcessorConfig};
+pub use iir::{IirOrder, IirSet, IirSpec};
+pub use params::{AutoParams, Engine, Monitor, Orientation, Source};
+pub use processor::{ActiveSet, Design, DesignSpec, Processor, ProcessorConfig};
 pub use readout::ReadOuts;
 
 use design::{FirTolerance, HilbertDesign};

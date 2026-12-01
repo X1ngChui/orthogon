@@ -12,9 +12,12 @@ use orthogon_plugin::params::Settings;
 
 const FS: f64 = 48_000.0;
 
-/// Kernel set the plug-in designs for `settings` at 48 kHz.
+/// Linear-phase kernel set the plug-in designs for `settings` at 48 kHz.
 fn design(settings: &Settings) -> FirKernelSet {
-    FirKernelSet::design(&settings.design_spec(FS))
+    match settings.design_spec(FS) {
+        orthogon_dsp::DesignSpec::Fir(spec) => FirKernelSet::design(&spec),
+        other => panic!("expected a linear-phase design, got {other:?}"),
+    }
 }
 
 /// Automation script: (absolute sample position, parameter name, CLAP value).

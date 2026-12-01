@@ -128,7 +128,7 @@ fn apply(p: &mut Processor, e: Event, sets: &[Box<FirKernelSet>]) {
         Event::Params(a) => p.set_params(a),
         Event::Source(s) => p.set_source(s),
         Event::Monitor(m) => p.set_monitor(m),
-        Event::Kernels(k) => p.submit_kernels(sets[k].clone()),
+        Event::Kernels(k) => p.submit(sets[k].clone()),
         Event::Reset => p.reset(),
     }
 }

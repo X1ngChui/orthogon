@@ -1,12 +1,12 @@
-//! Kernel designer: a worker thread that designs kernel sets off the audio thread and drops the
-//! retired ones.
+//! Designer: a worker thread that designs kernel and coefficient sets off the audio thread and
+//! drops the retired ones.
 //!
 //! The audio thread and the worker communicate only through wait-free single-producer
 //! single-consumer queues (`rtrb`); the audio thread never locks or allocates. It wakes the
 //! worker with `Thread::unpark`, which neither locks nor allocates. Requests carry a sequence
 //! number; the worker designs only the newest pending request.
 
-use orthogon_dsp::{FirDesignSpec, FirKernelSet};
+use orthogon_dsp::{Design, DesignSpec};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -27,9 +27,9 @@ struct Shared {
 /// Audio-thread side of the designer. Dropping it stops and joins the worker.
 #[derive(Debug)]
 pub struct Designer {
-    requests: Producer<(u64, FirDesignSpec)>,
-    results: Consumer<Box<FirKernelSet>>,
-    retired: Producer<Box<FirKernelSet>>,
+    requests: Producer<(u64, DesignSpec)>,
+    results: Consumer<Design>,
+    retired: Producer<Design>,
     shared: Arc<Shared>,
     worker: Thread,
     handle: Option<JoinHandle<()>>,
@@ -61,7 +61,7 @@ impl Designer {
 
     /// Queues a design request. Returns `false` if the queue is full (retry later).
     /// Real-time safe.
-    pub fn request(&mut self, spec: FirDesignSpec) -> bool {
+    pub fn request(&mut self, spec: DesignSpec) -> bool {
         if self.requests.push((self.sent + 1, spec)).is_err() {
             return false;
         }
@@ -70,14 +70,14 @@ impl Designer {
         true
     }
 
-    /// Takes a finished kernel set, if any. Real-time safe.
-    pub fn poll(&mut self) -> Option<Box<FirKernelSet>> {
+    /// Takes a finished design, if any. Real-time safe.
+    pub fn poll(&mut self) -> Option<Design> {
         self.results.pop().ok()
     }
 
-    /// Hands a retired kernel set to the worker to be dropped there. Returns it back if the
-    /// queue is full. Real-time safe.
-    pub fn retire(&mut self, set: Box<FirKernelSet>) -> Result<(), Box<FirKernelSet>> {
+    /// Hands a retired design to the worker to be dropped there. Returns it back if the queue
+    /// is full. Real-time safe.
+    pub fn retire(&mut self, set: Design) -> Result<(), Design> {
         match self.retired.push(set) {
             Ok(()) => {
                 self.worker.unpark();
@@ -108,9 +108,9 @@ impl Drop for Designer {
 }
 
 fn run(
-    mut requests: Consumer<(u64, FirDesignSpec)>,
-    mut results: Producer<Box<FirKernelSet>>,
-    mut retired: Consumer<Box<FirKernelSet>>,
+    mut requests: Consumer<(u64, DesignSpec)>,
+    mut results: Producer<Design>,
+    mut retired: Consumer<Design>,
     shared: &Shared,
 ) {
     while !shared.quit.load(Ordering::Acquire) {
@@ -125,7 +125,7 @@ fn run(
             thread::park_timeout(Duration::from_millis(100));
             continue;
         };
-        let mut set = Box::new(FirKernelSet::design(&spec));
+        let mut set = spec.design();
         loop {
             match results.push(set) {
                 Ok(()) => break,
@@ -146,14 +146,22 @@ fn run(
 mod tests {
     use super::*;
     use orthogon_dsp::design::{FirTolerance, FocusSpec};
+    use orthogon_dsp::{FirDesignSpec, IirOrder, IirSpec};
 
-    fn spec(fe: f64) -> FirDesignSpec {
-        FirDesignSpec {
+    fn spec(fe: f64) -> DesignSpec {
+        DesignSpec::Fir(FirDesignSpec {
             sample_rate: 48_000.0,
             accuracy_edge_hz: fe,
             tolerance: FirTolerance::Db0p1,
             focus: FocusSpec::OFF,
             block_size: 256,
+        })
+    }
+
+    fn fir_spec(d: &Design) -> DesignSpec {
+        match d {
+            Design::Fir(s) => DesignSpec::Fir(s.spec),
+            Design::Iir(s) => DesignSpec::Iir(s.spec),
         }
     }
 
@@ -163,17 +171,24 @@ mod tests {
         assert!(d.request(spec(20.0)));
         d.wait_idle();
         let first = d.poll().expect("a kernel set");
-        assert_eq!(first.spec, spec(20.0));
+        assert_eq!(fir_spec(&first), spec(20.0));
         // A burst of requests: the last one is always designed.
         for fe in [25.0, 30.0, 35.0, 40.0] {
             assert!(d.request(spec(fe)));
         }
+        let iir = DesignSpec::Iir(IirSpec {
+            sample_rate: 48_000.0,
+            accuracy_edge_hz: 10.0,
+            order: IirOrder::Auto,
+            focus: FocusSpec::OFF,
+        });
+        assert!(d.request(iir));
         d.wait_idle();
         let mut last = None;
         while let Some(s) = d.poll() {
-            last = Some(s.spec);
+            last = Some(fir_spec(&s));
         }
-        assert_eq!(last, Some(spec(40.0)));
+        assert_eq!(last, Some(iir));
         assert!(d.retire(first).is_ok());
         drop(d); // joins the worker
     }

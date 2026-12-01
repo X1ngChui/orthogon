@@ -103,7 +103,7 @@ fn row13_output_is_zero_after_the_reported_tail() {
                     len = len.min(burst - i);
                 }
                 if fade_case && i == burst {
-                    p.submit_kernels(design(fs, fe * 1.5, FirTolerance::Db0p1, FocusSpec::OFF));
+                    p.submit(design(fs, fe * 1.5, FirTolerance::Db0p1, FocusSpec::OFF));
                 }
                 let rg = i..i + len;
                 p.process(
@@ -208,7 +208,7 @@ fn row14_reset_clears_all_state() {
             p.process(&x_l[rg.clone()], &x_r[rg], &mut ol[..1000], &mut or[..1000]);
         }
         if let Some(k) = submit {
-            p.submit_kernels(k.clone());
+            p.submit(k.clone());
             p.process(
                 &x_l[..after],
                 &x_r[..after],
@@ -237,7 +237,7 @@ fn row14_reset_clears_all_state() {
         );
 
         // (b) Same as a fresh processor with the active kernel set and the target parameters.
-        let active = Box::new(p.active_set().clone());
+        let active = p.active_set().to_design();
         p.reset();
         let mut fresh = Processor::new(
             ProcessorConfig::new(FS),

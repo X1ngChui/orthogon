@@ -206,7 +206,7 @@ fn row11_fir_robustness() {
     let xr: Vec<f32> = white_noise(n, 4, 0.8).iter().map(|&v| v as f32).collect();
     let (mut l, mut r) = (xl.clone(), xr.clone());
     let mut rng = Rand::new(17);
-    let mut graveyard: Vec<Box<FirKernelSet>> = Vec::with_capacity(4096);
+    let mut graveyard: Vec<orthogon_dsp::Design> = Vec::with_capacity(4096);
     let mut pool: Vec<Box<FirKernelSet>> = Vec::with_capacity(4096);
     for _ in 0..40 {
         for d in &designs {
@@ -240,7 +240,7 @@ fn row11_fir_robustness() {
         let ((), a) = audio_thread(|| {
             p.set_params(params);
             if let Some(k) = next {
-                p.submit_kernels(k);
+                p.submit(k);
             }
             if (0.04..0.06).contains(&structural) {
                 p.set_source(source);

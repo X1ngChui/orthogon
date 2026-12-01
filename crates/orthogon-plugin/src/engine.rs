@@ -6,14 +6,18 @@
 //! boundaries, so the output does not depend on how the host splits the audio (test-matrix
 //! row 12).
 //!
-//! Bypass is latency-compensated: it crossfades (20 ms) to the reference path — in the
-//! linear-phase engine a pure delay by the reported latency — with the output gain ramped to
-//! 0 dB, so the latency never changes and the bypassed signal is the input, time-aligned.
+//! Bypass is latency-compensated: it crossfades (20 ms) to the reference path with the output
+//! gain ramped to 0 dB, so the latency never changes. In the linear-phase engine the reference
+//! path is a pure delay by the reported latency (the bypassed signal is the input, time-aligned);
+//! in the zero-latency engine it is the engine's all-pass, so a bypassed track stays phase-aligned
+//! with companion tracks in reference mode.
 
 use crate::designer::Designer;
 use crate::params::Settings;
 use crate::transport::{ResetCause, TransportInfo, TransportWatch};
-use orthogon_dsp::{FirDesignSpec, FirKernelSet, Monitor, Processor, ProcessorConfig, ReadOuts};
+use orthogon_dsp::{
+    DesignSpec, Engine as EngineKind, Monitor, Processor, ProcessorConfig, ReadOuts,
+};
 
 /// See the module documentation.
 #[derive(Debug)]
@@ -21,8 +25,8 @@ pub struct Engine {
     sample_rate: f64,
     processor: Processor,
     designer: Designer,
-    /// Design of the newest kernel set requested (or installed initially).
-    wanted: FirDesignSpec,
+    /// Newest design requested (or installed initially).
+    wanted: DesignSpec,
     /// `wanted` could not be queued yet (queue full).
     unsent: bool,
     transport: TransportWatch,
@@ -34,7 +38,7 @@ impl Engine {
     /// audio thread (the host's activation).
     pub fn new(sample_rate: f64, settings: &Settings) -> Self {
         let wanted = settings.design_spec(sample_rate);
-        let set = Box::new(FirKernelSet::design(&wanted));
+        let set = wanted.design();
         let (auto, monitor) = effective(settings);
         let processor = Processor::new(
             ProcessorConfig::new(sample_rate),
@@ -73,7 +77,7 @@ impl Engine {
             self.last_reset = Some(cause);
         }
         while let Some(set) = self.designer.poll() {
-            self.processor.submit_kernels(set);
+            self.processor.submit(set);
         }
         self.apply(settings);
         self.processor.process_f32_in_place(left, right);
@@ -112,9 +116,9 @@ impl Engine {
         self.last_reset
     }
 
-    /// The design of the kernel set currently producing the output.
-    pub fn active_design(&self) -> FirDesignSpec {
-        self.processor.active_set().spec
+    /// Engine currently producing the output.
+    pub fn engine(&self) -> EngineKind {
+        self.processor.engine()
     }
 
     /// Blocks until the designer has finished every request made so far; the results are

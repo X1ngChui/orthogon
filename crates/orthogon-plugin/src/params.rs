@@ -8,9 +8,23 @@
 use crate::state;
 use nice_plug::prelude::*;
 use orthogon_dsp::design::{FirTolerance, FocusSlope, FocusSpec};
+use orthogon_dsp::iir::{IIR_ORDER_MAX, IIR_ORDER_MIN};
 use orthogon_dsp::params as dsp;
-use orthogon_dsp::{AutoParams, FirDesignSpec, Monitor, Orientation, Source};
+use orthogon_dsp::{
+    AutoParams, DesignSpec, Engine, FirDesignSpec, IirOrder, IirSpec, Monitor, Orientation, Source,
+};
 use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Engine choice.
+#[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineChoice {
+    #[id = "linear-phase"]
+    #[name = "Linear phase"]
+    LinearPhase,
+    #[id = "zero-latency"]
+    #[name = "Zero latency"]
+    ZeroLatency,
+}
 
 /// Orientation choice.
 #[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +140,15 @@ pub struct OrthogonParams {
 
     #[id = "bypass"]
     pub bypass: BoolParam,
+
+    #[id = "engine"]
+    pub engine: EnumParam<EngineChoice>,
+    #[id = "iir_edge"]
+    pub iir_edge: FloatParam,
+    #[id = "iir_auto_order"]
+    pub iir_auto_order: BoolParam,
+    #[id = "iir_order"]
+    pub iir_order: IntParam,
 }
 
 fn hz(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
@@ -206,6 +229,23 @@ impl Default for OrthogonParams {
                 .with_value_to_string(formatters::v2s_bool_bypass())
                 .with_string_to_value(formatters::s2v_bool_bypass())
                 .make_bypass(),
+            engine: EnumParam::new("Engine", EngineChoice::LinearPhase).non_automatable(),
+            iir_edge: hz(
+                "Accuracy edge (zero latency)",
+                dsp::ACCURACY_EDGE_IIR_DEFAULT_HZ as f32,
+                dsp::ACCURACY_EDGE_MIN_HZ as f32,
+                dsp::ACCURACY_EDGE_MAX_HZ as f32,
+            ),
+            iir_auto_order: BoolParam::new("IIR order auto", true).non_automatable(),
+            iir_order: IntParam::new(
+                "IIR order",
+                12,
+                IntRange::Linear {
+                    min: IIR_ORDER_MIN as i32,
+                    max: IIR_ORDER_MAX as i32,
+                },
+            )
+            .non_automatable(),
         }
     }
 }
@@ -227,6 +267,12 @@ pub struct Settings {
     pub fir_tolerance: FirTolerance,
     /// Focus band (`FocusSpec::OFF` when off).
     pub focus: FocusSpec,
+    /// Engine.
+    pub engine: Engine,
+    /// Accuracy edge of the zero-latency engine in Hz.
+    pub iir_edge_hz: f64,
+    /// Order of the zero-latency engine's quadrature pair.
+    pub iir_order: IirOrder,
 }
 
 impl Default for Settings {
@@ -236,14 +282,22 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Kernel design for these settings.
-    pub fn design_spec(&self, sample_rate: f64) -> FirDesignSpec {
-        FirDesignSpec {
-            sample_rate,
-            accuracy_edge_hz: self.fir_edge_hz,
-            tolerance: self.fir_tolerance,
-            focus: self.focus,
-            block_size: dsp::DEFAULT_BLOCK_SIZE,
+    /// Design for these settings (the selected engine's).
+    pub fn design_spec(&self, sample_rate: f64) -> DesignSpec {
+        match self.engine {
+            Engine::LinearPhase => DesignSpec::Fir(FirDesignSpec {
+                sample_rate,
+                accuracy_edge_hz: self.fir_edge_hz,
+                tolerance: self.fir_tolerance,
+                focus: self.focus,
+                block_size: dsp::DEFAULT_BLOCK_SIZE,
+            }),
+            Engine::ZeroLatency => DesignSpec::Iir(IirSpec {
+                sample_rate,
+                accuracy_edge_hz: self.iir_edge_hz,
+                order: self.iir_order,
+                focus: self.focus,
+            }),
         }
     }
 }
@@ -301,6 +355,16 @@ impl OrthogonParams {
                 ToleranceChoice::Db0p01 => FirTolerance::Db0p01,
             },
             focus,
+            engine: match self.engine.value() {
+                EngineChoice::LinearPhase => Engine::LinearPhase,
+                EngineChoice::ZeroLatency => Engine::ZeroLatency,
+            },
+            iir_edge_hz: f64::from(self.iir_edge.value()),
+            iir_order: if self.iir_auto_order.value() {
+                IirOrder::Auto
+            } else {
+                IirOrder::Fixed(self.iir_order.value() as usize)
+            },
         }
     }
 

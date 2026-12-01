@@ -1,19 +1,26 @@
-//! The complete processor: parameter smoothing, gains, source/monitor selection, output gain,
-//! and structural changes with crossfades. Real-time safe: after [`Processor::new`] nothing
-//! allocates, locks or plans an FFT.
+//! The complete processor: both engines, parameter smoothing, gains, source/monitor selection,
+//! output gain, and structural changes with crossfades. Real-time safe: after
+//! [`Processor::new`] nothing allocates, locks or plans an FFT.
 //!
-//! Structural changes (new kernel set, source, monitor) are applied as *fades*:
+//! Structural changes (new design, source, monitor, engine) are applied as *fades*:
 //! * equal latency → a 20 ms equal-gain crossfade between the old and the new configuration;
 //! * different latency → fade out over 20 ms, swap and report the new latency, fade in over
-//!   20 ms. The delay lines are shared and sized for the longest kernel, so the new
-//!   configuration produces valid output immediately after the swap.
+//!   20 ms.
 //!
-//! Retired kernel sets are parked in a small fixed-capacity list; the host wrapper collects
-//! them with [`Processor::take_retired`] and drops them off the audio thread.
+//! The linear-phase engine's delay lines and frequency-domain history are shared by its kernel
+//! sets and kept up to date even while the zero-latency engine is active, so a new FIR design
+//! produces valid output immediately. A new zero-latency coefficient set starts with its
+//! filters at rest; it first runs alongside the active configuration for its warm-up time
+//! ([`IirSet::warmup`]) and is then faded in. A newer design arriving during a warm-up replaces
+//! it.
+//!
+//! Retired designs are parked in a small fixed-capacity list; the host wrapper collects them
+//! with [`Processor::take_retired`] and drops them off the audio thread.
 
-use crate::fir::{FirEngine, FirEngineConfig, FirKernelSet, Gains};
+use crate::fir::{FirDesignSpec, FirEngine, FirEngineConfig, FirKernelSet, Gains};
+use crate::iir::{IirEngine, IirSet, IirSpec};
 use crate::law;
-use crate::params::{AutoParams, Monitor, SMOOTHING_SECONDS, Source};
+use crate::params::{AutoParams, Engine, Monitor, SMOOTHING_SECONDS, Source};
 use crate::readout::ReadOuts;
 use crate::simd::Kernels;
 use crate::smoothing::LinearSmoother;
@@ -44,8 +51,102 @@ impl ProcessorConfig {
     }
 }
 
+/// A designed configuration of either engine. Moving it moves a pointer (no allocation).
+#[derive(Debug)]
+pub enum Design {
+    /// Linear-phase kernel set.
+    Fir(Box<FirKernelSet>),
+    /// Zero-latency coefficient set.
+    Iir(Box<IirSet>),
+}
+
+impl Design {
+    /// Engine this design belongs to.
+    pub fn engine(&self) -> Engine {
+        match self {
+            Self::Fir(_) => Engine::LinearPhase,
+            Self::Iir(_) => Engine::ZeroLatency,
+        }
+    }
+
+    /// Latency in samples.
+    pub fn latency(&self) -> usize {
+        match self {
+            Self::Fir(s) => s.latency(),
+            Self::Iir(s) => s.latency(),
+        }
+    }
+
+    /// Tail length in samples.
+    pub fn tail(&self) -> usize {
+        match self {
+            Self::Fir(s) => s.tail(),
+            Self::Iir(s) => s.tail(),
+        }
+    }
+}
+
+impl From<Box<FirKernelSet>> for Design {
+    fn from(s: Box<FirKernelSet>) -> Self {
+        Self::Fir(s)
+    }
+}
+
+impl From<Box<IirSet>> for Design {
+    fn from(s: Box<IirSet>) -> Self {
+        Self::Iir(s)
+    }
+}
+
+/// Structural parameters of a [`Design`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DesignSpec {
+    /// Linear-phase engine.
+    Fir(FirDesignSpec),
+    /// Zero-latency engine.
+    Iir(IirSpec),
+}
+
+impl DesignSpec {
+    /// Designs it. Allocates and plans FFTs: call off the audio thread.
+    pub fn design(&self) -> Design {
+        match self {
+            Self::Fir(s) => Design::Fir(Box::new(FirKernelSet::design(s))),
+            Self::Iir(s) => Design::Iir(Box::new(IirSet::design(s))),
+        }
+    }
+}
+
+/// The design currently producing the output.
+#[derive(Clone, Copy, Debug)]
+pub enum ActiveSet<'a> {
+    /// Linear-phase kernel set.
+    Fir(&'a FirKernelSet),
+    /// Zero-latency coefficient set.
+    Iir(&'a IirSet),
+}
+
+impl ActiveSet<'_> {
+    /// An owned copy (allocates; not for the audio thread).
+    pub fn to_design(&self) -> Design {
+        match self {
+            Self::Fir(s) => Design::Fir(Box::new((*s).clone())),
+            Self::Iir(s) => Design::Iir(Box::new((*s).clone())),
+        }
+    }
+
+    /// Latency in samples.
+    pub fn latency(&self) -> usize {
+        match self {
+            Self::Fir(s) => s.latency(),
+            Self::Iir(s) => s.latency(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Voice {
+    engine: Engine,
     slot: usize,
     source: Source,
     monitor: Monitor,
@@ -54,9 +155,22 @@ struct Voice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fade {
     None,
-    Cross { to: Voice, pos: usize },
-    Out { to: Voice, pos: usize },
-    In { pos: usize },
+    /// A new zero-latency set runs alongside the active voice for `left` more samples.
+    Warm {
+        to: Voice,
+        left: usize,
+    },
+    Cross {
+        to: Voice,
+        pos: usize,
+    },
+    Out {
+        to: Voice,
+        pos: usize,
+    },
+    In {
+        pos: usize,
+    },
 }
 
 const RETIRED_CAP: usize = 4;
@@ -65,14 +179,15 @@ const RETIRED_CAP: usize = 4;
 #[derive(Debug)]
 pub struct Processor {
     fs: f64,
-    engine: FirEngine,
+    fir: FirEngine,
+    iir: IirEngine,
     fade_len: usize,
     active: Voice,
     fade: Fade,
-    pending_kernels: Option<Box<FirKernelSet>>,
+    pending_design: Option<Design>,
     pending_source: Option<Source>,
     pending_monitor: Option<Monitor>,
-    retired: [Option<Box<FirKernelSet>>; RETIRED_CAP],
+    retired: [Option<Design>; RETIRED_CAP],
     params: AutoParams,
     theta: LinearSmoother,
     lambda: LinearSmoother,
@@ -131,36 +246,48 @@ impl Buffers {
 }
 
 impl Processor {
-    /// Creates a processor with an initial kernel set (designed with the same block size).
-    /// Allocates: call off the audio thread.
+    /// Creates a processor with an initial design (FIR kernel sets designed with the same block
+    /// size). Allocates: call off the audio thread.
     pub fn new(
         cfg: ProcessorConfig,
-        initial: Box<FirKernelSet>,
+        initial: impl Into<Design>,
         params: AutoParams,
         source: Source,
         monitor: Monitor,
     ) -> Self {
-        let mut engine = FirEngine::new(
+        let mut fir = FirEngine::new(
             FirEngineConfig {
                 block_size: cfg.block_size,
                 max_kernel_len: cfg.max_kernel_len,
             },
             cfg.simd,
         );
-        engine.install(0, initial);
+        let mut iir = IirEngine::new(cfg.block_size, cfg.simd);
+        let initial = initial.into();
+        let engine = initial.engine();
+        match initial {
+            Design::Fir(set) => {
+                fir.install(0, set);
+            }
+            Design::Iir(set) => {
+                iir.install(0, set);
+            }
+        }
         let len = (SMOOTHING_SECONDS * cfg.sample_rate).round().max(1.0) as u32;
         let p = params.clamped();
         Self {
             fs: cfg.sample_rate,
-            engine,
+            fir,
+            iir,
             fade_len: len as usize,
             active: Voice {
+                engine,
                 slot: 0,
                 source,
                 monitor,
             },
             fade: Fade::None,
-            pending_kernels: None,
+            pending_design: None,
             pending_source: None,
             pending_monitor: None,
             retired: [None, None, None, None],
@@ -213,16 +340,16 @@ impl Processor {
         }
     }
 
-    /// Hands over a newly designed kernel set. Does not allocate. A kernel set still waiting
-    /// from an earlier call is retired.
-    pub fn submit_kernels(&mut self, set: Box<FirKernelSet>) {
-        if let Some(old) = self.pending_kernels.replace(set) {
+    /// Hands over a newly designed configuration (either engine). Does not allocate. A design
+    /// still waiting from an earlier call is retired.
+    pub fn submit(&mut self, design: impl Into<Design>) {
+        if let Some(old) = self.pending_design.replace(design.into()) {
             self.retire(old);
         }
     }
 
-    /// Takes one retired kernel set, to be dropped off the audio thread.
-    pub fn take_retired(&mut self) -> Option<Box<FirKernelSet>> {
+    /// Takes one retired design, to be dropped off the audio thread.
+    pub fn take_retired(&mut self) -> Option<Design> {
         self.retired.iter_mut().find_map(Option::take)
     }
 
@@ -232,23 +359,38 @@ impl Processor {
         self.active_set().latency()
     }
 
-    /// Tail length in samples to report to the host: the longest [`FirKernelSet::tail`] of the
-    /// kernel sets installed or pending. Once the input has been zero for this many samples the
-    /// output is exactly zero.
+    /// Tail length in samples to report to the host: the longest tail of the designs installed
+    /// or pending. Linear phase: once the input has been zero for this many samples the output
+    /// is exactly zero. Zero latency: the slowest mode has decayed by 120 dB.
     pub fn tail_samples(&self) -> usize {
-        (0..2)
-            .filter_map(|slot| self.engine.kernel_set(slot))
-            .chain(self.pending_kernels.as_deref())
-            .map(FirKernelSet::tail)
+        let fir = (0..2)
+            .filter_map(|s| self.fir.kernel_set(s))
+            .map(FirKernelSet::tail);
+        let iir = (0..2).filter_map(|s| self.iir.set(s)).map(IirSet::tail);
+        fir.chain(iir)
+            .chain(self.pending_design.as_ref().map(Design::tail))
             .max()
             .unwrap_or(0)
     }
 
-    /// The kernel set currently producing the output.
-    pub fn active_set(&self) -> &FirKernelSet {
-        self.engine
-            .kernel_set(self.active.slot)
-            .expect("active slot holds a kernel set")
+    /// The design currently producing the output.
+    pub fn active_set(&self) -> ActiveSet<'_> {
+        let slot = self.active.slot;
+        match self.active.engine {
+            Engine::LinearPhase => ActiveSet::Fir(
+                self.fir
+                    .kernel_set(slot)
+                    .expect("active slot holds a design"),
+            ),
+            Engine::ZeroLatency => {
+                ActiveSet::Iir(self.iir.set(slot).expect("active slot holds a design"))
+            }
+        }
+    }
+
+    /// Engine currently producing the output.
+    pub fn engine(&self) -> Engine {
+        self.active.engine
     }
 
     /// Current source.
@@ -264,7 +406,7 @@ impl Processor {
     /// Whether a structural fade is in progress or pending.
     pub fn is_transitioning(&self) -> bool {
         self.fade != Fade::None
-            || self.pending_kernels.is_some()
+            || self.pending_design.is_some()
             || self.pending_source.is_some()
             || self.pending_monitor.is_some()
     }
@@ -275,8 +417,11 @@ impl Processor {
     }
 
     /// Clears all signal state and finishes any fade instantly (host reset / transport jump).
+    /// A warming zero-latency set is switched to at once: with every filter at rest it is
+    /// exactly as current as the active one.
     pub fn reset(&mut self) {
-        self.engine.reset();
+        self.fir.reset();
+        self.iir.reset();
         self.finish_fade_now();
         self.theta.reset(self.theta.target());
         self.lambda.reset(self.lambda.target());
@@ -327,14 +472,24 @@ impl Processor {
     }
 
     fn chunk_len(&mut self, remaining: usize) -> usize {
+        // A newer design replaces one that is still warming up.
+        if let Fade::Warm { to, .. } = self.fade
+            && self.pending_design.is_some()
+        {
+            if let Some(set) = self.iir.take(to.slot) {
+                self.retire(Design::Iir(set));
+            }
+            self.fade = Fade::None;
+        }
         if self.fade == Fade::None {
             self.start_pending_fade();
         }
-        let mut len = remaining.min(self.engine.room());
+        let mut len = remaining.min(self.fir.room());
         match self.fade {
             Fade::Cross { pos, .. } | Fade::Out { pos, .. } | Fade::In { pos } => {
                 len = len.min(self.fade_len - pos)
             }
+            Fade::Warm { left, .. } => len = len.min(left),
             Fade::None => {}
         }
         len
@@ -342,7 +497,8 @@ impl Processor {
 
     /// Ingests, renders and advances one chunk; the output is left in `buf.a_l/a_r`.
     fn process_chunk(&mut self, in_l: &[f64], in_r: &[f64], len: usize) {
-        self.engine.ingest(in_l, in_r);
+        self.fir.ingest(in_l, in_r);
+        self.iir.ingest(in_l, in_r);
         self.compute_gains(len);
         let b = &mut self.buf;
         let g = Gains {
@@ -352,27 +508,20 @@ impl Processor {
             s: &b.s[..len],
             kappa: &b.kappa[..len],
         };
-        let v = self.active;
-        self.engine.render(
-            v.slot,
-            v.source,
-            v.monitor,
+        let (fir, iir) = (&mut self.fir, &mut self.iir);
+        render(
+            fir,
+            iir,
+            self.active,
             &g,
             &mut b.a_l[..len],
             &mut b.a_r[..len],
         );
         let fl = self.fade_len as f64;
         match self.fade {
-            Fade::None => {}
+            Fade::None | Fade::Warm { .. } => {}
             Fade::Cross { to, pos } => {
-                self.engine.render(
-                    to.slot,
-                    to.source,
-                    to.monitor,
-                    &g,
-                    &mut b.b_l[..len],
-                    &mut b.b_r[..len],
-                );
+                render(fir, iir, to, &g, &mut b.b_l[..len], &mut b.b_r[..len]);
                 for i in 0..len {
                     let t = (pos + i + 1) as f64 / fl;
                     b.a_l[i] = (1.0 - t) * b.a_l[i] + t * b.b_l[i];
@@ -398,7 +547,8 @@ impl Processor {
             b.a_l[i] *= b.og[i];
             b.a_r[i] *= b.og[i];
         }
-        self.engine.advance(len);
+        self.fir.advance(len);
+        self.iir.advance();
         self.advance_fade(len);
     }
 
@@ -440,7 +590,7 @@ impl Processor {
 
     fn target_voice_source(&self) -> Source {
         match self.fade {
-            Fade::Cross { to, .. } | Fade::Out { to, .. } => {
+            Fade::Cross { to, .. } | Fade::Out { to, .. } | Fade::Warm { to, .. } => {
                 self.pending_source.unwrap_or(to.source)
             }
             _ => self.pending_source.unwrap_or(self.active.source),
@@ -449,7 +599,7 @@ impl Processor {
 
     fn target_voice_monitor(&self) -> Monitor {
         match self.fade {
-            Fade::Cross { to, .. } | Fade::Out { to, .. } => {
+            Fade::Cross { to, .. } | Fade::Out { to, .. } | Fade::Warm { to, .. } => {
                 self.pending_monitor.unwrap_or(to.monitor)
             }
             _ => self.pending_monitor.unwrap_or(self.active.monitor),
@@ -457,7 +607,7 @@ impl Processor {
     }
 
     fn start_pending_fade(&mut self) {
-        if self.pending_kernels.is_none()
+        if self.pending_design.is_none()
             && self.pending_source.is_none()
             && self.pending_monitor.is_none()
         {
@@ -470,31 +620,69 @@ impl Processor {
         if let Some(mon) = self.pending_monitor.take() {
             to.monitor = mon;
         }
-        if let Some(set) = self.pending_kernels.take() {
-            to.slot = 1 - self.active.slot;
-            if let Some(old) = self.engine.install(to.slot, set) {
+        let mut warmup = 0;
+        if let Some(design) = self.pending_design.take() {
+            to.engine = design.engine();
+            to.slot = if to.engine == self.active.engine {
+                1 - self.active.slot
+            } else {
+                0
+            };
+            let old = match design {
+                Design::Fir(set) => self.fir.install(to.slot, set).map(Design::Fir),
+                Design::Iir(set) => {
+                    warmup = set.warmup().max(1);
+                    self.iir.install(to.slot, set).map(Design::Iir)
+                }
+            };
+            if let Some(old) = old {
                 self.retire(old);
             }
         }
         if to == self.active {
             return;
         }
-        let same_latency = self.engine.kernel_set(to.slot).map(|s| s.latency())
-            == self
-                .engine
-                .kernel_set(self.active.slot)
-                .map(|s| s.latency());
-        self.fade = if same_latency {
+        self.fade = if warmup > 0 {
+            Fade::Warm { to, left: warmup }
+        } else {
+            self.fade_to(to)
+        };
+    }
+
+    /// Crossfade if the latency stays the same, fade-out/fade-in otherwise.
+    fn fade_to(&self, to: Voice) -> Fade {
+        if self.voice_latency(to) == self.voice_latency(self.active) {
             Fade::Cross { to, pos: 0 }
         } else {
             Fade::Out { to, pos: 0 }
-        };
+        }
+    }
+
+    fn voice_latency(&self, v: Voice) -> Option<usize> {
+        match v.engine {
+            Engine::LinearPhase => self.fir.kernel_set(v.slot).map(FirKernelSet::latency),
+            Engine::ZeroLatency => self.iir.set(v.slot).map(IirSet::latency),
+        }
     }
 
     fn advance_fade(&mut self, len: usize) {
         let fl = self.fade_len;
         self.fade = match self.fade {
             Fade::None => Fade::None,
+            Fade::Warm { to, left } if left > len => Fade::Warm {
+                to,
+                left: left - len,
+            },
+            Fade::Warm { mut to, .. } => {
+                // Source and monitor changes requested during the warm-up join this fade.
+                if let Some(src) = self.pending_source.take() {
+                    to.source = src;
+                }
+                if let Some(mon) = self.pending_monitor.take() {
+                    to.monitor = mon;
+                }
+                self.fade_to(to)
+            }
             Fade::Cross { to, pos } if pos + len >= fl => {
                 self.switch_to(to);
                 Fade::None
@@ -511,23 +699,30 @@ impl Processor {
     }
 
     fn switch_to(&mut self, to: Voice) {
-        if to.slot != self.active.slot
-            && let Some(old) = self.engine.take(self.active.slot)
-        {
-            self.retire(old);
+        let a = self.active;
+        if to.engine != a.engine || to.slot != a.slot {
+            let old = match a.engine {
+                Engine::LinearPhase => self.fir.take(a.slot).map(Design::Fir),
+                Engine::ZeroLatency => self.iir.take(a.slot).map(Design::Iir),
+            };
+            if let Some(old) = old {
+                self.retire(old);
+            }
         }
         self.active = to;
     }
 
     fn finish_fade_now(&mut self) {
         match self.fade {
-            Fade::Cross { to, .. } | Fade::Out { to, .. } => self.switch_to(to),
+            Fade::Cross { to, .. } | Fade::Out { to, .. } | Fade::Warm { to, .. } => {
+                self.switch_to(to)
+            }
             _ => {}
         }
         self.fade = Fade::None;
     }
 
-    fn retire(&mut self, set: Box<FirKernelSet>) {
+    fn retire(&mut self, set: Design) {
         if let Some(slot) = self.retired.iter_mut().find(|s| s.is_none()) {
             *slot = Some(set);
         } else {
@@ -535,6 +730,21 @@ impl Processor {
             // memory-safe but deallocates on the audio thread.
             drop(set);
         }
+    }
+}
+
+/// Renders one voice with the engine it belongs to.
+fn render(
+    fir: &mut FirEngine,
+    iir: &mut IirEngine,
+    v: Voice,
+    g: &Gains<'_>,
+    out_l: &mut [f64],
+    out_r: &mut [f64],
+) {
+    match v.engine {
+        Engine::LinearPhase => fir.render(v.slot, v.source, v.monitor, g, out_l, out_r),
+        Engine::ZeroLatency => iir.render(v.slot, v.source, v.monitor, g, out_l, out_r),
     }
 }
 

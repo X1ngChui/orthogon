@@ -13,6 +13,16 @@ pub const SMOOTHING_SECONDS: f64 = 0.020;
 /// Default convolution block length `B`.
 pub const DEFAULT_BLOCK_SIZE: usize = 256;
 
+/// Engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum Engine {
+    /// Linear phase (FIR): exact quadrature and mono, latency `D + B` (default).
+    #[default]
+    LinearPhase,
+    /// Zero latency (IIR): quadrature error `≤ ε`, dispersive mono.
+    ZeroLatency,
+}
+
 /// Signal widened by the processor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Source {
