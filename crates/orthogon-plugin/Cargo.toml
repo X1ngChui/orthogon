@@ -24,7 +24,10 @@ serde_json.workspace = true
 
 [dev-dependencies]
 clap-sys.workspace = true
-rand_xoshiro.workspace = true
+serde.workspace = true
+# Test builds abort on any allocation inside the process callback (debug assertions are on in
+# the test profile).
+nice-plug = { workspace = true, features = ["assert_process_allocs"] }
 
 [lints]
 workspace = true

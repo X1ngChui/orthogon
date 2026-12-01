@@ -34,10 +34,17 @@ pub enum ResetCause {
 pub const JUMP_TOLERANCE: i64 = 2;
 
 /// Tracks the transport across process calls. See the module documentation.
+///
+/// A call that reports exactly the same position as the previous one is a later sub-block of
+/// the same host buffer whose position the framework did not advance (nice-plug's CLAP wrapper
+/// does so when the host sends seconds without a tempo); it continues the previous call.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TransportWatch {
     seen: bool,
     playing: bool,
+    /// Position reported by the previous call.
+    reported: Option<i64>,
+    /// Position the next call should start at.
     expected: Option<i64>,
 }
 
@@ -56,6 +63,7 @@ impl TransportWatch {
             match (self.expected, t.pos_samples) {
                 (Some(expected), Some(pos))
                     if (pos - expected).abs() > JUMP_TOLERANCE
+                        && Some(pos) != self.reported
                         && !is_loop_wrap(expected, pos, t.loop_range) =>
                 {
                     Some(ResetCause::Jump)
@@ -65,9 +73,14 @@ impl TransportWatch {
         } else {
             None
         };
+        let unadvanced = self.seen && t.playing && self.playing && t.pos_samples == self.reported;
+        self.expected = match (unadvanced, self.expected, t.pos_samples) {
+            (true, Some(e), _) => Some(e + len as i64),
+            (_, _, pos) => pos.map(|p| p + len as i64),
+        };
         self.seen = true;
         self.playing = t.playing;
-        self.expected = t.pos_samples.map(|p| p + len as i64);
+        self.reported = t.pos_samples;
         cause
     }
 }
@@ -158,6 +171,18 @@ mod tests {
             (t(70_000), 256),
         ]);
         assert_eq!(causes, vec![None, None, None, None, Some(ResetCause::Jump)]);
+    }
+
+    #[test]
+    fn unadvanced_sub_blocks_continue_the_buffer() {
+        // One 512-sample host buffer split into 100 + 412 samples, both reporting 1000; then the
+        // next buffer at 1512.
+        let causes = run(&[
+            (at(true, 1000), 100),
+            (at(true, 1000), 412),
+            (at(true, 1512), 256),
+        ]);
+        assert_eq!(causes, vec![None, None, None]);
     }
 
     #[test]

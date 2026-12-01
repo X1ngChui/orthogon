@@ -585,8 +585,8 @@ dependencies = [
  "clap-sys",
  "nice-plug",
  "orthogon-dsp",
- "rand_xoshiro",
  "rtrb",
+ "serde",
  "serde_json",
 ]
 

@@ -46,6 +46,7 @@ impl Split {
     }
 }
 
+#[allow(clippy::vec_box)] // the processor takes kernel sets as `Box`
 fn designs() -> Vec<Box<FirKernelSet>> {
     let focus = |lo: f64, hi: f64, slope| FocusSpec {
         low_hz: Some(lo),
