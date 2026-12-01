@@ -5,8 +5,10 @@ pub mod verify;
 
 use orthogon_dsp::design::{FirTolerance, FocusSlope, FocusSpec};
 use orthogon_dsp::fir::{FirEngine, FirEngineConfig, Gains};
+use orthogon_dsp::iir::{Biquad, IirEngine};
 use orthogon_dsp::simd::Kernels;
 use orthogon_dsp::{FirDesignSpec, FirKernelSet, Monitor, Source};
+use orthogon_dsp::{IirOrder, IirSet, IirSpec};
 use rand_xoshiro::Xoshiro256PlusPlus;
 use rand_xoshiro::rand_core::{Rng, SeedableRng};
 use realfft::RealFftPlanner;
@@ -284,6 +286,86 @@ pub fn run_engine(
         i += len;
     }
     (ol, or)
+}
+
+/// Designs a zero-latency coefficient set.
+pub fn iir_set(fs: f64, fe: f64, order: IirOrder, focus: FocusSpec) -> Box<IirSet> {
+    Box::new(IirSet::design(&IirSpec {
+        sample_rate: fs,
+        accuracy_edge_hz: fe,
+        order,
+        focus,
+    }))
+}
+
+/// Runs the zero-latency engine directly over whole buffers with arbitrary per-sample gains.
+pub fn run_iir(
+    set: Box<IirSet>,
+    simd: Kernels,
+    source: Source,
+    monitor: Monitor,
+    l: &[f64],
+    r: &[f64],
+    g: &Trajectories,
+) -> (Vec<f64>, Vec<f64>) {
+    let mut e = IirEngine::new(B, simd);
+    e.install(0, set);
+    let n = l.len();
+    let (mut ol, mut or) = (vec![0.0; n], vec![0.0; n]);
+    let mut i = 0;
+    while i < n {
+        let len = (n - i).min(B);
+        let rg = i..i + len;
+        e.ingest(&l[rg.clone()], &r[rg.clone()]);
+        let gains = Gains {
+            gm: &g.gm[rg.clone()],
+            sgs: &g.sgs[rg.clone()],
+            c: &g.c[rg.clone()],
+            s: &g.s[rg.clone()],
+            kappa: &g.kappa[rg.clone()],
+        };
+        let (a, b) = (&mut ol[rg.clone()], &mut or[rg.clone()]);
+        e.render(0, source, monitor, &gains, a, b);
+        e.advance();
+        i += len;
+    }
+    (ol, or)
+}
+
+/// Plain scalar biquad cascade (direct form I, no dither): an independent reference for the
+/// engine's filters.
+pub fn filter_biquads(sections: &[Biquad], x: &[f64]) -> Vec<f64> {
+    let mut y = x.to_vec();
+    for s in sections {
+        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        for v in y.iter_mut() {
+            let x0 = *v;
+            let out = s.b0 * x0 + s.b1 * x1 + s.b2 * x2 - s.a1 * y1 - s.a2 * y2;
+            (x2, x1, y2, y1) = (x1, x0, y1, out);
+            *v = out;
+        }
+    }
+    y
+}
+
+/// Plain scalar cascade of all-pass sections `y[n] = c·(x[n] + y[n−2]) − x[n−2]`, optionally
+/// followed by `z⁻¹`.
+pub fn filter_allpass(c: &[f64], delay: bool, x: &[f64]) -> Vec<f64> {
+    let mut y = x.to_vec();
+    for &cs in c {
+        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        for v in y.iter_mut() {
+            let x0 = *v;
+            let out = cs * (x0 + y2) - x2;
+            (x2, x1, y2, y1) = (x1, x0, y1, out);
+            *v = out;
+        }
+    }
+    if delay {
+        y.insert(0, 0.0);
+        y.pop();
+    }
+    y
 }
 
 /// Maximum absolute value.

@@ -49,7 +49,7 @@ pub fn biquads4(
         for lane in 0..4 {
             let (mut s1, mut s2) = (st[0][lane], st[1][lane]);
             let mut d = dither;
-            for frame in buf.chunks_exact_mut(4) {
+            for frame in buf.as_chunks_mut::<4>().0 {
                 let x = frame[lane];
                 let y = b0[lane] * x + s1 + d;
                 s1 = b1[lane] * x - a1[lane] * y + s2;
@@ -71,7 +71,7 @@ pub fn allpass4(c: &[f64], state: &mut [[[f64; 4]; 4]], buf: &mut [f64], dither:
             let [mut x1, mut x2, mut y1, mut y2] =
                 [st[0][lane], st[1][lane], st[2][lane], st[3][lane]];
             let mut d = dither;
-            for frame in buf.chunks_exact_mut(4) {
+            for frame in buf.as_chunks_mut::<4>().0 {
                 let x = frame[lane];
                 let y = cs * (x + y2) - x2 + d;
                 x2 = x1;

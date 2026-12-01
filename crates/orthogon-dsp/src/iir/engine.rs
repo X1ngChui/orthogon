@@ -160,11 +160,9 @@ impl IirEngine {
         v.copy_from_slice(u);
         self.simd.allpass4(&set.pair.u, &mut st.u, u, self.dither);
         self.simd.allpass4(&set.pair.v, &mut st.v, v, self.dither);
-        for frame in v.chunks_exact_mut(4) {
+        for frame in v.as_chunks_mut::<4>().0 {
             for lane in 0..4 {
-                let x = frame[lane];
-                frame[lane] = st.z[lane];
-                st.z[lane] = x;
+                std::mem::swap(&mut frame[lane], &mut st.z[lane]);
             }
         }
         self.valid[slot] = true;

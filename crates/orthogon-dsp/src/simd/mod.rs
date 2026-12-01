@@ -141,12 +141,12 @@ fn biquads4_impl<S: Simd>(
         let (b0, b1, b2, a1, a2) = (v(c[0]), v(c[1]), v(c[2]), v(c[3]), v(c[4]));
         let (mut s1, mut s2) = (v(st[0]), v(st[1]));
         let mut d = f64x4::splat(simd, dither);
-        for frame in buf.chunks_exact_mut(4) {
-            let x = f64x4::from_slice(simd, frame);
+        for frame in buf.as_chunks_mut::<4>().0 {
+            let x = v(*frame);
             let y = b0.mul_add(x, s1 + d);
             s1 = b1.mul_add(x, s2) - a1 * y;
             s2 = b2 * x - a2 * y;
-            y.store_slice(frame);
+            *frame = y.into();
             d = -d;
         }
         st[0] = s1.into();
@@ -167,14 +167,14 @@ fn allpass4_impl<S: Simd>(
         let cv = f64x4::splat(simd, cs);
         let (mut x1, mut x2, mut y1, mut y2) = (v(st[0]), v(st[1]), v(st[2]), v(st[3]));
         let mut d = f64x4::splat(simd, dither);
-        for frame in buf.chunks_exact_mut(4) {
-            let x = f64x4::from_slice(simd, frame);
+        for frame in buf.as_chunks_mut::<4>().0 {
+            let x = v(*frame);
             let y = cv.mul_add(x + y2, d - x2);
             x2 = x1;
             x1 = x;
             y2 = y1;
             y1 = y;
-            y.store_slice(frame);
+            *frame = y.into();
             d = -d;
         }
         st[0] = x1.into();

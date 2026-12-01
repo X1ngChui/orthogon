@@ -128,9 +128,13 @@ impl QuadraturePair {
     }
 
     /// Frequency responses `(U, V)` at normalised angular frequency `w` (radians/sample).
+    /// Each section `(c − z⁻²)/(1 − c·z⁻²)` is evaluated as `(−(1 − c) − d)/((1 − c) − c·d)`
+    /// with `d = e^{−2jw} − 1 = −2·sin² w − j·sin 2w`, which keeps full relative precision for
+    /// coefficients close to 1 at low frequencies.
     pub fn response(&self, w: f64) -> (Complex<f64>, Complex<f64>) {
-        let z2 = Complex::from_polar(1.0, -2.0 * w);
-        let section = |c: f64| (Complex::new(c, 0.0) - z2) / (Complex::new(1.0, 0.0) - z2 * c);
+        let h = w.sin();
+        let d = Complex::new(-2.0 * h * h, -(2.0 * w).sin());
+        let section = |c: f64| (-d - (1.0 - c)) / (-(d * c) + (1.0 - c));
         let u = self
             .u
             .iter()

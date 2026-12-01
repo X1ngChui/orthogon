@@ -41,10 +41,14 @@ impl Biquad {
         )
     }
 
-    /// Second-order Butterworth low-pass at `fc`.
+    /// Second-order Butterworth low-pass at `fc`. The numerator gain is taken from the rounded
+    /// denominator, `b0 = (1 + a1 + a2)/4`, so the DC gain is exactly 1: at low `fc/fs`,
+    /// `1 + a1 + a2 ≈ 4·tan²(π·fc/fs)` is tiny and the textbook `b0` would leave a DC gain error
+    /// of order `ε_mach·(fs/fc)²` (1e-9 at 15 Hz, 192 kHz), which breaks `LP + HP = P` by as
+    /// much.
     pub fn butter2_lowpass(fc: f64, fs: f64) -> Self {
-        let (k, a1, a2) = Self::butter2(fc, fs);
-        let b0 = k * k / (1.0 + SQRT_2 * k + k * k);
+        let (_, a1, a2) = Self::butter2(fc, fs);
+        let b0 = ((1.0 + a1) + a2) / 4.0;
         Self {
             b0,
             b1: 2.0 * b0,
@@ -80,14 +84,17 @@ impl Biquad {
         }
     }
 
-    /// First-order Butterworth low-pass at `fc`.
+    /// First-order Butterworth low-pass at `fc`, with exact unit DC gain (`b0 = (1 + a1)/2`,
+    /// as for [`Biquad::butter2_lowpass`]).
     pub fn butter1_lowpass(fc: f64, fs: f64) -> Self {
         let k = (PI * fc / fs).tan();
+        let a1 = (k - 1.0) / (k + 1.0);
+        let b0 = (1.0 + a1) / 2.0;
         Self {
-            b0: k / (1.0 + k),
-            b1: k / (1.0 + k),
+            b0,
+            b1: b0,
             b2: 0.0,
-            a1: (k - 1.0) / (k + 1.0),
+            a1,
             a2: 0.0,
         }
     }
@@ -106,7 +113,8 @@ impl Biquad {
 
     /// The first-order all-pass `(1 − s)/(1 + s)` of the second-order Linkwitz–Riley pair.
     pub fn allpass1(fc: f64, fs: f64) -> Self {
-        let a1 = Self::butter1_lowpass(fc, fs).a1;
+        let k = (PI * fc / fs).tan();
+        let a1 = (k - 1.0) / (k + 1.0);
         Self {
             b0: a1,
             b1: 1.0,
@@ -127,10 +135,16 @@ impl Biquad {
     }
 
     /// Frequency response at normalised angular frequency `w` (radians/sample).
+    ///
+    /// Evaluated as an expansion about `z = 1`: with `d = e^{−jw} − 1 = −2·sin²(w/2) − j·sin w`,
+    /// `c0 + c1 z⁻¹ + c2 z⁻² = (c0 + c1 + c2) + d·((c1 + 2c2) + c2·d)`. For low-frequency
+    /// sections (`a1 ≈ −2`, `a2 ≈ 1`) the sums are exact or nearly so, and the response keeps full
+    /// relative precision near DC, where the direct polynomial form cancels.
     pub fn response(&self, w: f64) -> Complex<f64> {
-        let z1 = Complex::from_polar(1.0, -w);
-        let z2 = z1 * z1;
-        (z1 * self.b1 + z2 * self.b2 + self.b0) / (z1 * self.a1 + z2 * self.a2 + 1.0)
+        let h = (0.5 * w).sin();
+        let d = Complex::new(-2.0 * h * h, -w.sin());
+        let poly = |c0: f64, c1: f64, c2: f64| d * ((c1 + 2.0 * c2) + d * c2) + ((c0 + c1) + c2);
+        poly(self.b0, self.b1, self.b2) / poly(1.0, self.a1, self.a2)
     }
 
     /// Largest pole radius.
@@ -173,7 +187,7 @@ pub const Q_SECTIONS: usize = 6;
 pub const P_SECTIONS: usize = 3;
 
 /// The zero-latency engine's focus profile `W̃ = W_guard·W_L·W_H / W_max`, realised as
-/// `Q = W̃·P_f` (in phase with the all-pass `P_f`, @lem:lr).
+/// `Q = W̃·P_f` (in phase with the all-pass `P_f`; Linkwitz-Riley identities).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Profile {
     /// Focus filter sections (the first carries the sign `s_p` and the factor `1/W_max`).
@@ -205,7 +219,7 @@ impl Profile {
                     p[0] = Biquad::allpass2(fl, fs);
                 }
                 FocusSlope::Db12 => {
-                    // In-phase second-order high-pass is −HP (@lem:lr).
+                    // The in-phase second-order high-pass is −HP (Linkwitz-Riley identities).
                     q[0] = Biquad::butter1_highpass(fl, fs);
                     q[1] = q[0];
                     p[0] = Biquad::allpass1(fl, fs);
