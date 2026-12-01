@@ -1,0 +1,25 @@
+[package]
+name = "orthogon-dsp"
+description = "Orthogon DSP core: mono-safe quadrature (Hilbert) stereo widening for low-frequency content."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+realfft.workspace = true
+
+[dev-dependencies]
+rand_xoshiro.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "dsp"
+harness = false
+
+[lints]
+workspace = true

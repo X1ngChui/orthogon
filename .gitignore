@@ -1,0 +1,12 @@
+# Build output
+/target/
+
+# Third-party product screenshots used as visual reference only (never commit)
+/ui-ref/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Compiled documentation (rebuild with `typst compile docs/theory/main.typ`)
+/docs/theory/main.pdf
