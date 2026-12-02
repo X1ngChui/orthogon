@@ -13,7 +13,6 @@ use orthogon_dsp::design::FirTolerance;
 use orthogon_dsp::simd::{Kernels, padded, scalar};
 use orthogon_dsp::{
     AutoParams, FirDesignSpec, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig,
-    Source,
 };
 use std::hint::black_box;
 
@@ -72,7 +71,8 @@ fn bench_cmac(c: &mut Criterion) {
 
 /// Named processor configurations: (name, fs, fe, tolerance, params, stereo input). "All
 /// kernels" uses a phase rotation and a stereo input with keep-input-side on, so both Hilbert
-/// convolutions (source and input side) are evaluated.
+/// convolutions (input mid and input side) are evaluated. The worst case is the lowest Low reach
+/// (5 Hz) at 192 kHz.
 fn configs() -> Vec<(&'static str, f64, f64, FirTolerance, AutoParams, bool)> {
     let full = AutoParams {
         width: 0.8,
@@ -103,7 +103,7 @@ fn configs() -> Vec<(&'static str, f64, f64, FirTolerance, AutoParams, bool)> {
             "worst_192k_default_params",
             192_000.0,
             5.0,
-            FirTolerance::Db0p01,
+            FirTolerance::Db0p1,
             AutoParams::default(),
             false,
         ),
@@ -111,7 +111,7 @@ fn configs() -> Vec<(&'static str, f64, f64, FirTolerance, AutoParams, bool)> {
             "worst_192k_all_kernels",
             192_000.0,
             5.0,
-            FirTolerance::Db0p01,
+            FirTolerance::Db0p1,
             full,
             true,
         ),
@@ -134,7 +134,6 @@ fn bench_fir(c: &mut Criterion) {
             ProcessorConfig::new(fs),
             Box::new(set.clone()),
             params,
-            Source::Mid,
             Monitor::Stereo,
         );
         let (mut ol, mut or) = (vec![0.0; FRAMES], vec![0.0; FRAMES]);

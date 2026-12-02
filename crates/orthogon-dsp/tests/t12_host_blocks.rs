@@ -2,7 +2,7 @@
 //!
 //! The convolution block `B` is internal; host buffers of any length are cut at block and fade
 //! boundaries inside the processor. Every run below feeds the same input and applies the same
-//! events (parameter changes, kernel sets, source, monitor, reset) at the same sample positions,
+//! events (parameter changes, kernel sets, monitor, reset) at the same sample positions,
 //! and only the host block sizes differ: one call per segment between events (the single-call
 //! reference), block size 1, random sizes, fixed odd sizes, and very large blocks. The outputs
 //! must be identical (`==` on every sample).
@@ -14,13 +14,11 @@ use common::*;
 use orthogon_dsp::design::FirTolerance;
 use orthogon_dsp::{
     AutoParams, FirDesignSpec, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig,
-    Source,
 };
 
 #[derive(Clone, Copy, Debug)]
 enum Event {
     Params(AutoParams),
-    Source(Source),
     Monitor(Monitor),
     /// Index into the list of kernel sets.
     Kernels(usize),
@@ -91,7 +89,6 @@ fn script() -> Vec<(usize, Event)> {
             10_500,
             Event::Params(params(0.9, 0.2, -60.0, false, true, 2.5)),
         ),
-        (20_011, Event::Source(Source::Left)),
         (20_011, Event::Monitor(Monitor::Mono)),
         (20_300, Event::Kernels(1)),
         (30_103, Event::Monitor(Monitor::Stereo)),
@@ -101,16 +98,14 @@ fn script() -> Vec<(usize, Event)> {
             Event::Params(params(1.0, 0.0, 0.0, false, true, 0.0)),
         ),
         (60_001, Event::Monitor(Monitor::Reference)),
-        (61_000, Event::Source(Source::Right)),
         (70_123, Event::Reset),
-        (70_123, Event::Monitor(Monitor::Side)),
+        (70_123, Event::Monitor(Monitor::Mono)),
         (80_002, Event::Kernels(3)),
         (
             80_002,
             Event::Params(params(0.7, 1.0, 45.0, true, false, -6.0)),
         ),
         (100_000, Event::Kernels(0)),
-        (100_256, Event::Source(Source::Mid)),
         (100_256, Event::Monitor(Monitor::Stereo)),
     ]
 }
@@ -118,7 +113,6 @@ fn script() -> Vec<(usize, Event)> {
 fn apply(p: &mut Processor, e: Event, sets: &[FirDesignSpec]) {
     match e {
         Event::Params(a) => p.set_params(a),
-        Event::Source(s) => p.set_source(s),
         Event::Monitor(m) => p.set_monitor(m),
         Event::Kernels(k) => p.submit(Box::new(FirKernelSet::design(&sets[k]))),
         Event::Reset => p.reset(),
@@ -140,7 +134,6 @@ fn run(
         ProcessorConfig::new(FS),
         Box::new(FirKernelSet::design(&sets[initial])),
         AutoParams::default(),
-        Source::Mid,
         Monitor::Stereo,
     );
     let n = l.len();
@@ -207,7 +200,7 @@ fn row12_output_independent_of_host_block_size() {
         "FIR",
         "Host block sizes",
         "Same input and events at the same sample positions (parameter changes, kernel sets with \
-         equal and different latency, source, monitor, reset); host block size 1, random sizes \
+         equal and different latency, monitor, reset); host block size 1, random sizes \
          (1–64, 1–4096), fixed odd sizes, and very large blocks (up to 2^20 samples in one call), \
          compared with one call per segment between events; f64 and f32 paths",
         "identical output (number of differing samples = 0)",

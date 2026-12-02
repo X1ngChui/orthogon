@@ -6,7 +6,7 @@ pub mod verify;
 use orthogon_dsp::design::FirTolerance;
 use orthogon_dsp::fir::{FirEngine, FirEngineConfig, Gains};
 use orthogon_dsp::simd::Kernels;
-use orthogon_dsp::{FirDesignSpec, FirKernelSet, Monitor, Source};
+use orthogon_dsp::{FirDesignSpec, FirKernelSet, Monitor};
 use rand_xoshiro::Xoshiro256PlusPlus;
 use rand_xoshiro::rand_core::{Rng, SeedableRng};
 use realfft::RealFftPlanner;
@@ -209,7 +209,6 @@ impl Trajectories {
 pub fn run_engine(
     set: Box<FirKernelSet>,
     simd: Kernels,
-    source: Source,
     monitor: Monitor,
     l: &[f64],
     r: &[f64],
@@ -239,7 +238,7 @@ pub fn run_engine(
             kappa: &g.kappa[rg.clone()],
         };
         let (a, b) = (&mut ol[rg.clone()], &mut or[rg.clone()]);
-        e.render(0, source, monitor, &gains, a, b);
+        e.render(0, monitor, &gains, a, b);
         e.advance(len);
         i += len;
     }

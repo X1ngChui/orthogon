@@ -11,22 +11,17 @@
 //!   whose default would change the sound of old projects, a different algorithm) increments
 //!   [`STATE_VERSION`] and appends one migration that rewrites the old values so that old
 //!   projects sound as before.
-//! * A state with no version field was written before versioning existed and is treated as
-//!   version 1, the first released format.
+//! * A state with no version field is treated as version 1, the first released format.
 //! * A state from a newer release is loaded as far as it can be (unknown parameters are ignored)
 //!   and keeps its version number.
 
-use nice_plug::plugin::ParamValue;
 use nice_plug::prelude::PluginState;
 
 /// Current saved-state format version.
 ///
-/// * 1 – first release format (M2, M3).
-/// * 2 – the default engine became zero latency (decision D40, superseded); version-1 states
-///   without an `engine` entry were saved before that parameter existed.
-/// * 3 – the zero-latency engine (D46) and the focus band (D47) were removed: a state loads with
-///   the linear-phase engine, without focus, and in normal (not reference) operation.
-pub const STATE_VERSION: u32 = 3;
+/// * 1 – first release format, defined by the final parameter set (decision D52; formats of
+///   pre-release builds are not supported).
+pub const STATE_VERSION: u32 = 1;
 
 /// Key of the version number in [`PluginState::fields`].
 pub const VERSION_KEY: &str = "state_version";
@@ -35,44 +30,7 @@ pub const VERSION_KEY: &str = "state_version";
 pub type Migration = fn(&mut PluginState);
 
 /// `MIGRATIONS[i]` upgrades version `i + 1` to `i + 2`; its length is `STATE_VERSION − 1`.
-pub const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3];
-
-/// Version 1 → 2: a state without an `engine` entry predates the engine parameter (M2) and was
-/// processed by the linear-phase engine. (Since version 3 the entry is removed again; the step
-/// stays so that every version is upgraded through the same chain.)
-fn v1_to_v2(state: &mut PluginState) {
-    state
-        .params
-        .entry("engine".to_string())
-        .or_insert_with(|| ParamValue::String("linear-phase".to_string()));
-}
-
-/// Version 2 → 3: the zero-latency engine and the focus band no longer exist. Their entries
-/// are dropped (the reserved IDs are never read again), and the monitor value `reference`
-/// (Phase match) becomes `stereo`, normal operation.
-fn v2_to_v3(state: &mut PluginState) {
-    for id in crate::params::RESERVED_IDS {
-        state.params.remove(id);
-    }
-    if let Some(ParamValue::String(m)) = state.params.get_mut("monitor")
-        && m == "reference"
-    {
-        *m = "stereo".to_string();
-    }
-}
-
-/// Applied to every loaded state, whatever its version: a monitor other than Stereo (the
-/// listening aids Mono and Side, or a value this release does not know) loads as Stereo, so a
-/// project never opens in an audition mode (decision D41). Returns whether the state changed.
-pub fn reset_listening_aids(state: &mut PluginState) -> bool {
-    match state.params.get_mut("monitor") {
-        Some(ParamValue::String(m)) if m != "stereo" => {
-            *m = "stereo".to_string();
-            true
-        }
-        _ => false,
-    }
-}
+pub const MIGRATIONS: &[Migration] = &[];
 
 const _: () = assert!(MIGRATIONS.len() == STATE_VERSION as usize - 1);
 
@@ -129,6 +87,7 @@ pub fn migrate_with(state: &mut PluginState, migrations: &[Migration], current: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nice_plug::plugin::ParamValue;
     use std::collections::BTreeMap;
 
     fn state(version: Option<u32>, width: f32) -> PluginState {
@@ -203,46 +162,7 @@ mod tests {
         let mut s = state(Some(STATE_VERSION), 60.0);
         assert_eq!(migrate(&mut s), Migrated::Current);
         assert_eq!(saved_version(&s), STATE_VERSION);
+        assert_eq!(s.params.len(), 1, "current states are not rewritten");
         assert_eq!(width(&s, "width"), 60.0);
-        assert!(
-            !s.params.contains_key("engine"),
-            "current states are not rewritten"
-        );
-    }
-
-    #[test]
-    fn older_versions_load_without_removed_features() {
-        for version in [1, 2] {
-            let mut s = state(Some(version), 60.0);
-            s.params
-                .insert("engine".into(), ParamValue::String("zero-latency".into()));
-            s.params.insert("focus".into(), ParamValue::Bool(true));
-            s.params.insert("iir_order".into(), ParamValue::I32(12));
-            s.params
-                .insert("monitor".into(), ParamValue::String("reference".into()));
-            assert_eq!(migrate(&mut s), Migrated::From(version));
-            for id in crate::params::RESERVED_IDS {
-                assert!(!s.params.contains_key(id), "v{version}: {id} kept");
-            }
-            assert!(
-                matches!(s.params.get("monitor"), Some(ParamValue::String(m)) if m == "stereo"),
-                "v{version}: reference monitor not mapped to stereo"
-            );
-            assert_eq!(width(&s, "width"), 60.0);
-        }
-    }
-
-    #[test]
-    fn listening_aids_reset_on_load() {
-        for saved in ["mono", "side", "stereo", "reference"] {
-            let mut s = state(Some(STATE_VERSION), 60.0);
-            s.params
-                .insert("monitor".into(), ParamValue::String(saved.into()));
-            reset_listening_aids(&mut s);
-            assert!(
-                matches!(s.params.get("monitor"), Some(ParamValue::String(m)) if m == "stereo"),
-                "{saved} should load as stereo"
-            );
-        }
     }
 }

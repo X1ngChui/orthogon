@@ -10,16 +10,15 @@
 //! S = σgS·(c·h∗x − s·x_d) + κ·(c·S_d + s·h∗S_in)
 //! ```
 //!
-//! Storage: the frequency-domain delay lines (FDLs) hold the spectra of the input mid and the
-//! input side, one row per block, sized for the longest kernel allowed at this sample rate.
-//! A source of `Left` (`M + S`) or `Right` (`M − S`) is formed inside the multiply-accumulate,
-//! by linearity. Each convolution output for the current block is computed on first use; the
+//! Storage: the frequency-domain delay lines (FDLs) hold the spectra of the input mid (the
+//! source `x`) and the input side, one row per block, sized for the longest kernel allowed at
+//! this sample rate. Each convolution output for the current block is computed on first use; the
 //! FDLs only change at block boundaries, so deferring the evaluation is exact. A kernel whose
 //! gain is zero throughout a block is never evaluated.
 
 use super::kernels::FirKernelSet;
 use super::spectra::{BlockFft, SplitRows};
-use crate::params::{Monitor, Source};
+use crate::params::Monitor;
 use crate::simd::Kernels;
 
 /// Static sizing of an engine.
@@ -50,13 +49,11 @@ pub struct Gains<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Input {
     Mid = 0,
-    Left = 1,
-    Right = 2,
-    Side = 3,
+    Side = 1,
 }
 
 const SLOTS: usize = 2;
-const INPUTS: usize = 4;
+const INPUTS: usize = 2;
 const CACHE_ENTRIES: usize = SLOTS * INPUTS;
 
 /// The linear-phase engine. All buffers are allocated in [`FirEngine::new`]; nothing on the
@@ -246,38 +243,12 @@ impl FirEngine {
         for p in 0..set.partitions {
             let row = (self.newest + self.cap - p) % self.cap;
             let (hr, hi) = kern.row(p);
-            let (mr, mi) = self.fdl_m.row(row);
-            let (sr, si) = self.fdl_s.row(row);
-            match input {
-                Input::Mid => self
-                    .simd
-                    .cmac(&mut self.acc_re, &mut self.acc_im, mr, mi, hr, hi),
-                Input::Side => self
-                    .simd
-                    .cmac(&mut self.acc_re, &mut self.acc_im, sr, si, hr, hi),
-                Input::Left => self.simd.cmac2(
-                    &mut self.acc_re,
-                    &mut self.acc_im,
-                    mr,
-                    mi,
-                    sr,
-                    si,
-                    1.0,
-                    hr,
-                    hi,
-                ),
-                Input::Right => self.simd.cmac2(
-                    &mut self.acc_re,
-                    &mut self.acc_im,
-                    mr,
-                    mi,
-                    sr,
-                    si,
-                    -1.0,
-                    hr,
-                    hi,
-                ),
-            }
+            let (xr, xi) = match input {
+                Input::Mid => self.fdl_m.row(row),
+                Input::Side => self.fdl_s.row(row),
+            };
+            self.simd
+                .cmac(&mut self.acc_re, &mut self.acc_im, xr, xi, hr, hi);
         }
         let out = &mut self.cache[e * self.b..(e + 1) * self.b];
         self.fft.inverse_tail(&self.acc_re, &self.acc_im, out);
@@ -297,11 +268,10 @@ impl FirEngine {
     }
 
     /// Renders the chunk just ingested (not yet advanced) for the kernel set in `slot`, with the
-    /// given source, monitor mode and per-sample gains. Writes `out_l.len()` samples.
+    /// given monitor mode and per-sample gains. Writes `out_l.len()` samples.
     pub fn render(
         &mut self,
         slot: usize,
-        source: Source,
         monitor: Monitor,
         g: &Gains<'_>,
         out_l: &mut [f64],
@@ -322,28 +292,19 @@ impl FirEngine {
         let any = |f: &dyn Fn(usize) -> bool| (0..len).any(f);
         let need_h = any(&|i| g.gm[i] * g.s[i] != 0.0 || g.sgs[i] * g.c[i] != 0.0);
         let need_hs = any(&|i| g.kappa[i] * g.s[i] != 0.0);
-        let x_in = match source {
-            Source::Mid => Input::Mid,
-            Source::Left => Input::Left,
-            Source::Right => Input::Right,
-        };
         if need_h {
-            self.ensure(slot, x_in);
+            self.ensure(slot, Input::Mid);
         }
         if need_hs {
             self.ensure(slot, Input::Side);
         }
 
         let (dl, dr) = self.delayed(delay, len);
-        let ch = self.conv(slot, x_in, need_h, len);
+        let ch = self.conv(slot, Input::Mid, need_h, len);
         let chs = self.conv(slot, Input::Side, need_hs, len);
 
         for i in 0..len {
-            let xd = match source {
-                Source::Mid => 0.5 * (dl[i] + dr[i]),
-                Source::Left => dl[i],
-                Source::Right => dr[i],
-            };
+            let xd = 0.5 * (dl[i] + dr[i]);
             let sd = 0.5 * (dl[i] - dr[i]);
             let (gm, sgs, c, s, k) = (g.gm[i], g.sgs[i], g.c[i], g.s[i], g.kappa[i]);
             let m = gm * (c * xd + s * ch[i]);
@@ -351,7 +312,6 @@ impl FirEngine {
             let (l, r) = match monitor {
                 Monitor::Stereo => (m + side, m - side),
                 Monitor::Mono => (m, m),
-                Monitor::Side => (side, -side),
                 Monitor::Reference => unreachable!(),
             };
             out_l[i] = l;

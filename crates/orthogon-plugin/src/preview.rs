@@ -135,7 +135,8 @@ impl Host {
             pos_samples: Some(self.pos),
             loop_range: None,
         };
-        let settings = self.params.settings();
+        let mut settings = self.params.settings();
+        settings.monitor = self.tap.audition();
         self.engine
             .process(&mut self.left, &mut self.right, &settings, &transport);
         self.tap
@@ -152,6 +153,11 @@ impl Host {
             self.engine.wait_for_designer();
             self.block();
         }
+    }
+
+    /// The monitor mode the audio side applies (the editor's audition).
+    pub fn monitor(&self) -> orthogon_dsp::Monitor {
+        self.tap.audition()
     }
 
     /// Runs in real time on a new thread until `stop` is set.
@@ -206,6 +212,16 @@ impl Headless {
             gui: gui_context(),
             time: 0.0,
         }
+    }
+
+    /// Closes the editor, as when the host closes its window.
+    pub fn close(&mut self) {
+        editor::closed(&mut self.state, &self.feed);
+    }
+
+    /// Reopens the editor after [`Headless::close`].
+    pub fn reopen(&mut self) {
+        self.feed.set_open(true);
     }
 
     /// The editor state (e.g. to open the advanced drawer).

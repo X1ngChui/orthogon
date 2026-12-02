@@ -110,12 +110,12 @@ pub fn bench(out: &Path) {
         (
             "worst_192k_default_params",
             192_000.0,
-            "192 kHz, accurate down to 5 Hz, highest precision, default parameters",
+            "192 kHz, Low reach 5 Hz, default parameters",
         ),
         (
             "worst_192k_all_kernels",
             192_000.0,
-            "192 kHz, accurate down to 5 Hz, highest precision, both kernels",
+            "192 kHz, Low reach 5 Hz, both kernels",
         ),
     ];
     let rows: Vec<Value> = configs

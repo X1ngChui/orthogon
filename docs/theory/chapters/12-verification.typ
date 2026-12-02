@@ -43,7 +43,7 @@ are listed as removed so that earlier reports and decisions stay traceable.
     [6.], [level difference with a Linkwitz–Riley focus], removed,
     [7.], [Linkwitz–Riley identities], removed,
     [8.], [reference mode of the zero-latency engine], removed,
-    [9. Latency], [impulse at $n = 0$: mid-path peak position and reported latency], [exactly $D + B$],
+    [9. Latency], [impulse at $n = 0$: mid-path peak position, reported latency, and the latency computed from the specification without designing], [exactly $D + B$],
     [10. @prop:peaks (i)], [in-band sine amplitude per channel (realised kernel amplitudes)], [$A g_M \/ cos(theta\/2) plus.minus 0.01$ dB],
     [11. Robustness], [60 s silence after a burst; NaN/Inf injection; structural changes under load], [no NaN/Inf, no subnormals, no allocation],
     table.hline(),
@@ -56,8 +56,10 @@ construction at the default settings. Rows 4 and 10: the side path's amplitude m
 1 by the design tolerance (up to $plus.minus 0.024$ dB of stereo level at 40–100 Hz for 0.1 dB), so
 the engine is compared with the law evaluated with its realised kernel amplitudes, keeping
 $plus.minus 0.01$ dB (T2). Row 9 checks the linear-phase latency only (T1, whose zero-latency part
-was removed). The changes to rows 6 and 7 (T3, T4) lapsed with those rows. Wording, numbers and
-rationale are recorded in `docs/decisions.md`.]
+was removed). The changes to rows 6 and 7 (T3, T4) lapsed with those rows. When Source, the Side
+monitor and the free choice of tolerance were removed, the test inputs followed the final
+parameter set (T5); no criterion changed. Wording, numbers and rationale are recorded in
+`docs/decisions.md`.]
 
 Rows 12–15 test the plug-in's integration with hosts (@sec:host). Each is run on the DSP core
 and, where it concerns the host interface, on the real plug-in driven by an in-process test host
@@ -76,10 +78,10 @@ structural parameters change on a separate audio thread. The editor's tests are 
     table.hline(),
     [Row / property], [Test], [Pass criterion],
     table.hline(stroke: 0.5pt),
-    [12. Host block sizes], [same input and events at the same samples; host block size 1, random sizes, odd sizes, blocks up to $2^20$ samples; DSP core (f64 and f32 paths, with kernel, source, monitor and latency changes and a reset) and the plug-in (sample-accurate automation and bypass)], [bit-identical to one call per segment],
-    [13. Tail and latency], [noise burst, then silence; all sources, monitors, 44.1–192 kHz, with a latency change; reported latency and tail through the test host], [output exactly 0 after the tail; reported $= D + B$ and $(P + 2) B$],
+    [12. Host block sizes], [same input and events at the same samples; host block size 1, random sizes, odd sizes, blocks up to $2^20$ samples; DSP core (f64 and f32 paths, with kernel, monitor and latency changes and a reset) and the plug-in (sample-accurate automation and bypass)], [bit-identical to one call per segment],
+    [13. Tail and latency], [noise burst, then silence; all monitors, 44.1–192 kHz, with a latency change; reported latency and tail through the test host, also for the longest kernel (Low reach 5 Hz)], [output exactly 0 after the tail; reported $= D + B$ and $(P + 2) B$],
     [14. Reset], [reset during ramps and fades; plug-in: host reset, playback start, stop, jump, loop wrap, continuous playback], [no earlier audio after a reset; same output as a new instance; audio continues across loop wraps],
-    [15. Saved state], [golden states of M2, M3 and M4 builds (with the removed zero-latency engine, focus and Phase match); state without version; state from a newer version; listening aids; save–load–save; parameter numbers], [remaining values restored, removed ones dropped, linear-phase latency; byte-identical round trip; numbers $=$ hashes of the frozen IDs],
+    [15. Saved state], [state with every parameter and persisted field changed; state without version; state from a newer version with an unknown parameter; save–load–save; parameter numbers], [every value restored; saved version current; byte-identical round trip; numbers $=$ hashes of the frozen IDs],
     [16.], [structural changes of the zero-latency engine], removed,
     table.hline(),
   ),

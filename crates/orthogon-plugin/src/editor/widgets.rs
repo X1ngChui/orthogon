@@ -12,7 +12,7 @@ use egui::{
     Align2, Color32, CornerRadius, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui,
     pos2, vec2,
 };
-use nice_plug::prelude::{Enum, EnumParam, Param, ParamSetter};
+use nice_plug::prelude::{Param, ParamSetter};
 use std::f32::consts::{PI, TAU};
 
 /// Per-frame context shared by all widgets.
@@ -256,83 +256,6 @@ pub fn knob<P: Param>(
     response
 }
 
-/// Look of a segmented switch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SegStyle {
-    /// Uppercase, letter-spaced labels.
-    Caps,
-    /// Plain labels (longer names in tight spaces).
-    Plain,
-}
-
-/// A segmented switch for an enum parameter. `labels` follow the variant order; variants
-/// beyond `labels.len()` are not offered (none of the cells is highlighted while one of them
-/// is active). A disabled switch is drawn dimmed and ignores the mouse.
-#[allow(clippy::too_many_arguments)]
-pub fn segmented<T: Enum + PartialEq + Copy + 'static>(
-    ui: &mut Ui,
-    env: &mut Env<'_>,
-    param: &EnumParam<T>,
-    id: &'static str,
-    rect: Rect,
-    labels: &[&str],
-    vertical: bool,
-    style: SegStyle,
-    enabled: bool,
-    help: &'static str,
-) {
-    env.drawn.push(id);
-    let n = labels.len();
-    let current = param.value().to_index();
-    let p = ui.painter();
-    p.rect_filled(rect, 5.0, TRACK);
-    for (i, label) in labels.iter().enumerate() {
-        let cell = if vertical {
-            let h = rect.height() / n as f32;
-            Rect::from_min_size(rect.min + vec2(0.0, h * i as f32), vec2(rect.width(), h))
-        } else {
-            let w = rect.width() / n as f32;
-            Rect::from_min_size(rect.min + vec2(w * i as f32, 0.0), vec2(w, rect.height()))
-        };
-        let sense = if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        };
-        let response = ui.interact(cell, ui.scope_id().with((id, i)), sense);
-        env.hover(&response, help);
-        if enabled && response.clicked() && i != current {
-            env.set(param, id, T::from_index(i));
-        }
-        let selected = i == current;
-        let hot = enabled && response.hovered();
-        let p = ui.painter();
-        if selected {
-            p.rect_filled(cell.shrink(2.0), 4.0, RAISED_HOVER);
-        } else if hot {
-            p.rect_filled(cell.shrink(2.0), 4.0, theme::fade(RAISED, 0.7));
-        }
-        let color = match (selected, hot) {
-            (true, _) => ACCENT,
-            (false, true) => TEXT,
-            (false, false) => TEXT_DIM,
-        };
-        let color = if enabled {
-            color
-        } else {
-            theme::fade(color, 0.4)
-        };
-        let galley = match style {
-            SegStyle::Caps => {
-                p.layout_job(theme::caps(label, theme::font_medium(10.0), color, 0.6))
-            }
-            SegStyle::Plain => p.layout_no_wrap(label.to_string(), theme::font_medium(10.5), color),
-        };
-        p.galley(cell.center() - galley.size() / 2.0, galley, color);
-    }
-    env.updating_mark(ui, id, rect, 5.0);
-}
-
 /// A power-style switch drawn as a circle of `radius` at `center`. `on` selects the lit
 /// symbol; a disabled switch (an inactive section) is grey whether on or off. Returns whether
 /// it was clicked.
@@ -399,31 +322,11 @@ pub fn power<P: Param<Plain = bool>>(
     param.unmodulated_plain_value()
 }
 
-/// A [`switch`] bound to a two-way enum parameter: on selects `on_variant`, off `off_variant`.
-#[allow(clippy::too_many_arguments)]
-pub fn enum_switch<T: Enum + PartialEq + Copy + 'static>(
-    ui: &mut Ui,
-    env: &mut Env<'_>,
-    param: &EnumParam<T>,
-    id: &'static str,
-    center: Pos2,
-    radius: f32,
-    on_variant: T,
-    off_variant: T,
-    help: &'static str,
-) -> bool {
-    env.drawn.push(id);
-    let on = param.value() == on_variant;
-    if switch(ui, env, id, center, radius, on, true, help) {
-        env.set(param, id, if on { off_variant } else { on_variant });
-    }
-    param.value() == on_variant
-}
-
 /// A horizontal slider bound to `param` on the track from `a` to `b` (same y). Drag the
 /// handle or click the track; the handle snaps to `detents` while dragging (not with Shift);
 /// double-click restores the default. `colors` are the fill colours left and right of the
-/// `origin` (normalised).
+/// `origin` (normalised). Each detent has a small tick on the track; while the handle sits on
+/// one, marks above and below the handle show it.
 #[allow(clippy::too_many_arguments)]
 pub fn hslider<P: Param>(
     ui: &mut Ui,
@@ -512,11 +415,21 @@ pub fn hslider<P: Param>(
     let hx = a.x + v * len;
     let handle = Rect::from_center_size(pos2(hx, y), vec2(12.0, 20.0));
     let hot = enabled && (response.hovered() || response.dragged());
+    let on_detent = detents.iter().any(|&d| (d - v).abs() < 1e-4);
+    if on_detent {
+        let x = p.round_to_pixel_center(hx);
+        let stroke = Stroke::new(1.5, theme::fade(TEXT, alpha));
+        p.vline(x, y - 17.0..=y - 12.5, stroke);
+        p.vline(x, y + 12.5..=y + 17.0, stroke);
+    }
     p.rect_filled(handle, 6.0, if hot { RAISED_HOVER } else { RAISED });
     p.rect_stroke(
         handle,
         6.0,
-        Stroke::new(1.0, theme::fade(if hot { TEXT_DIM } else { LINE }, alpha)),
+        Stroke::new(
+            1.0,
+            theme::fade(if on_detent || hot { TEXT_DIM } else { LINE }, alpha),
+        ),
         StrokeKind::Inside,
     );
     p.line_segment(
@@ -525,6 +438,44 @@ pub fn hslider<P: Param>(
     );
     env.updating_mark(ui, id, hit.shrink(4.0), 6.0);
     response
+}
+
+/// A small audition button: lit (amber) while its audition is heard.
+pub fn audition_button(ui: &Ui, rect: Rect, label: &str, on: bool, hovered: bool) {
+    let p = ui.painter();
+    if on {
+        p.rect_filled(rect, 5.0, theme::fade(ACCENT, 0.2));
+    } else if hovered {
+        p.rect_filled(rect, 5.0, theme::fade(RAISED, 0.8));
+    }
+    let stroke = match (on, hovered) {
+        (true, _) => ACCENT,
+        (false, true) => TEXT_DIM,
+        (false, false) => LINE,
+    };
+    p.rect_stroke(rect, 5.0, Stroke::new(1.0, stroke), StrokeKind::Inside);
+    p.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        theme::font_medium(10.5),
+        if on { ACCENT } else { TEXT_DIM },
+    );
+}
+
+/// A small headphones symbol centred at `c`.
+pub fn headphones(ui: &Ui, c: Pos2, color: Color32) {
+    let p = ui.painter();
+    let r = 5.5;
+    let stroke = Stroke::new(1.3, color);
+    p.add(Shape::line(
+        arc_points(c + vec2(0.0, 1.0), r, PI, TAU),
+        stroke,
+    ));
+    for dx in [-r, r] {
+        let cup = Rect::from_center_size(c + vec2(dx, 3.5), vec2(2.6, 5.0));
+        p.rect_filled(cup, 1.0, color);
+    }
 }
 
 /// A gear symbol of radius `r` at `c`.

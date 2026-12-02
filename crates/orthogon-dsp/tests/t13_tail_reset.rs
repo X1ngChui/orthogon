@@ -10,9 +10,7 @@ mod common;
 use common::verify::Row;
 use common::*;
 use orthogon_dsp::design::FirTolerance;
-use orthogon_dsp::{
-    AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source,
-};
+use orthogon_dsp::{AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig};
 
 fn random_params(rng: &mut Rand) -> AutoParams {
     AutoParams {
@@ -46,7 +44,7 @@ fn row13_output_is_zero_after_the_reported_tail() {
         "FIR",
         "Tail length",
         "Noise burst ending at a random offset within the block, then silence; random automatable \
-         parameters, all sources and monitors, 44.1–192 kHz, and a latency change \
+         parameters, all monitors, 44.1–192 kHz, and a latency change \
          started at the end of the burst; count non-zero output samples later than the reported \
          tail after the last non-zero input sample",
         "0 non-zero samples after the tail",
@@ -56,26 +54,18 @@ fn row13_output_is_zero_after_the_reported_tail() {
     let configs = [
         (44_100.0, 20.0, FirTolerance::Db0p1),
         (48_000.0, 20.0, FirTolerance::Db0p1),
-        (48_000.0, 5.0, FirTolerance::Db0p01),
+        (48_000.0, 5.0, FirTolerance::Db0p1),
         (96_000.0, 60.0, FirTolerance::Db1),
         (192_000.0, 10.0, FirTolerance::Db0p5),
     ];
-    let monitors = [
-        Monitor::Stereo,
-        Monitor::Mono,
-        Monitor::Side,
-        Monitor::Reference,
-    ];
-    let sources = [Source::Mid, Source::Left, Source::Right];
+    let monitors = [Monitor::Stereo, Monitor::Mono, Monitor::Reference];
     for (k, &(fs, fe, tol)) in configs.iter().enumerate() {
         let set = design(fs, fe, tol);
         for (m, &monitor) in monitors.iter().enumerate() {
-            let source = sources[(k + m) % 3];
             let mut p = Processor::new(
                 ProcessorConfig::new(fs),
                 set.clone(),
                 random_params(&mut rng),
-                source,
                 monitor,
             );
             // Latency change at the end of the burst in one case per configuration.
@@ -122,7 +112,7 @@ fn row13_output_is_zero_after_the_reported_tail() {
                 .count();
             row.case(
                 format!(
-                    "{} kHz, fe {fe} Hz, {:?}, {source:?}/{monitor:?}{}: last non-zero output {} \
+                    "{} kHz, fe {fe} Hz, {:?}, {monitor:?}{}: last non-zero output {} \
                      samples after the input, tail {tail_now}",
                     fs / 1000.0,
                     tol,
@@ -182,7 +172,6 @@ fn row14_reset_clears_all_state() {
             ProcessorConfig::new(FS),
             set.clone(),
             start,
-            Source::Left,
             Monitor::Stereo,
         );
         let (mut ol, mut or) = (vec![0.0; x_l.len()], vec![0.0; x_l.len()]);
@@ -231,13 +220,7 @@ fn row14_reset_clears_all_state() {
         // (b) Same as a fresh processor with the active kernel set and the target parameters.
         let active = Box::new(p.active_set().clone());
         p.reset();
-        let mut fresh = Processor::new(
-            ProcessorConfig::new(FS),
-            active,
-            target,
-            Source::Left,
-            Monitor::Stereo,
-        );
+        let mut fresh = Processor::new(ProcessorConfig::new(FS), active, target, Monitor::Stereo);
         let n = y_l.len();
         let (mut al, mut ar) = (vec![0.0; n], vec![0.0; n]);
         let (mut bl, mut br) = (vec![0.0; n], vec![0.0; n]);

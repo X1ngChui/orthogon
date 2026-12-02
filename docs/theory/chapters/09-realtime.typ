@@ -4,7 +4,8 @@
 
 The DSP core (`orthogon-dsp`) has no plug-in or GUI dependency. Its processing path never
 allocates, locks or plans an FFT: every buffer is sized when the processor is created, for the
-longest kernel the parameter ranges allow at the sample rate ($f_e = 5$ Hz, $delta = 0.01$ dB).
+longest kernel the parameter range allows at the sample rate (Low reach $f_e = 5$ Hz at the fixed
+tolerance $delta = 0.1$ dB).
 
 == Threads and hand-off
 
@@ -17,7 +18,8 @@ immediately; only the newest is applied.
 
 == Smoothing
 
-Width, level law, mono phase, orientation, keep-input-side and output gain are smoothed linearly
+Width, level anchor ($lambda$), phase rotation, swap sides ($sigma$), keep original stereo ($kappa$)
+and output gain are smoothed linearly
 over 20 ms. A new target restarts the ramp from the current value, so every change takes exactly
 20 ms, and when the ramp ends the value is set to the target exactly. The gains
 $g_M$, $sigma g_S$, $cos phi_0$, $sin phi_0$ and the output gain are evaluated per sample from the
@@ -28,14 +30,15 @@ returns $g_M = 1$ exactly, which the exact mono fold-down relies on.
 
 == Structural changes
 
-A new kernel set, source or monitor mode is applied as a _fade_:
+A new kernel set or monitor mode (the Mono audition, or the bypass's reference path) is applied
+as a _fade_:
 
-- *Equal latency* (a source or monitor change): a 20 ms equal-gain
+- *Equal latency* (a monitor change, or a kernel set with the same length): a 20 ms equal-gain
   crossfade between the outputs of the old and the new configuration. Both read the same input
   history, so the new output is valid from its first sample. By @thm:fir-exact both have the same
   mono fold-down for $lambda = 0$, so the crossfade is mono-transparent.
-- *Different latency* (a new accuracy edge or precision): fade out over 20 ms, swap and report
-  the new latency, fade in over 20 ms.
+- *Different latency* (a new Low reach): fade out over 20 ms, swap and report the new latency,
+  fade in over 20 ms.
 
 The engine's input history is shared by all kernel sets, so a new kernel set is valid at once.
 
@@ -83,6 +86,13 @@ locks nor allocates. Only the newest pending request is designed. At activation 
 for the current settings is designed synchronously, so processing starts in the right
 configuration and with the right latency.
 
+#decision[While the Low reach knob is dragged its value changes on every editor frame. The engine
+acts on a new value only after it has been unchanged for 0.25 s: only the settled value is
+requested, a finished design that is no longer wanted is discarded instead of faded in, and the
+latency reported to the host changes once per settled value (D51). The editor shows the latency
+the value will give while it changes, computed from $D = ceil(c_delta f_s\/f_e)$ without
+designing.]
+
 === Latency and tail
 
 The reported latency is $D + B$ of the kernel set producing the output; it changes at the
@@ -121,27 +131,24 @@ changes. The Bypass parameter is flagged as the VST3 bypass parameter.
 
 === Saved state and parameter IDs
 
-Hosts store parameter values under string IDs (`width`, `level_law`, …); the VST3 parameter
-numbers are hashes of them. The IDs and the enum variant IDs are frozen by a test and
-never change once released. Every saved state carries an integer format version
-(`state_version`, currently 3). Before a state is applied, a migration chain upgrades it one
-version at a time, so a project saved by any release loads in any later one:
+Hosts store parameter values under string IDs (`width`, `level_anchor`, `phase_rotation`,
+`swap_sides`, `keep_stereo`, `output_gain`, `low_reach`, `bypass`); the VST3 parameter numbers are
+hashes of them. The IDs describe the final parameters and are frozen by a test from the first
+release on. Every saved state carries an integer format version (`state_version`, currently 1, the
+first-release format defined by the final parameter set; formats of pre-release builds are not
+supported, D52). Before a state is applied, a migration chain upgrades it one version at a time,
+so a project saved by any release will load in any later one:
 
 - a change that alters what a saved value means (a new range, mapping or algorithm, or a new
   parameter whose default would change old projects) increments the version and appends one
   migration that rewrites the old values;
-- a state without a version field predates versioning and is version 1;
+- a state without a version field is treated as version 1;
 - a state from a newer release loads as far as it can (unknown parameters are ignored) and
   keeps its version.
 
-Golden states saved by M2, M3 and M4 builds are part of the test suite (row 15). Version 2 made
-the zero-latency engine the default (since superseded); version 3 removed the zero-latency
-engine and the focus band (@app:alternatives): its migration drops their entries, whose IDs stay
-reserved, and turns the monitor value `reference` (Phase match) into `stereo`. Any earlier state
-therefore loads with the linear-phase engine, without focus, in normal operation; every remaining
-value is restored. Independently of the version, the listening aids of the monitor (mono, side)
-are reset to stereo whenever a state is loaded.
+The chain is empty at version 1; its mechanism is tested with a hypothetical two-step chain. The
+Mono audition is not part of the state, so a project always opens with the normal output.
 
 The editor's presets are separate from the saved state: they hold only the musical settings
-(width, level law, phase rotation, orientation, keep original stereo, output, source), so
-loading one never changes the latency (@sec:presets).
+(width, level anchor, phase rotation, swap sides, keep original stereo, output), so loading one
+never changes the latency (@sec:presets).

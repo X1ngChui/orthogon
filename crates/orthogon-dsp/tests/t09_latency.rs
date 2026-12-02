@@ -6,7 +6,7 @@ mod common;
 use common::verify::Row;
 use common::*;
 use orthogon_dsp::design::FirTolerance;
-use orthogon_dsp::{AutoParams, Monitor, Processor, ProcessorConfig, Source};
+use orthogon_dsp::{AutoParams, Monitor, Processor, ProcessorConfig};
 
 #[test]
 fn row09_fir_latency() {
@@ -17,7 +17,8 @@ fn row09_fir_latency() {
         "Latency",
         "impulse at n = 0 through the processor (Mono monitor = mid path), θ = 90°, φ0 = 0, \
          λ ∈ {0, ½, 1}, tolerance 1 / 0.1 / 0.01 dB, fe ∈ {10, 20, 60} Hz; \
-         reported latency must equal D + B",
+         reported latency, and the latency the editor computes from the specification without \
+         designing, must equal D + B",
         "|argmax|M| − D_tot| = 0 and reported latency = D_tot",
         "samples",
     );
@@ -31,13 +32,8 @@ fn row09_fir_latency() {
                     level_law: lambda,
                     ..AutoParams::default()
                 };
-                let mut p = Processor::new(
-                    ProcessorConfig::new(FS),
-                    set.clone(),
-                    params,
-                    Source::Mid,
-                    Monitor::Mono,
-                );
+                let mut p =
+                    Processor::new(ProcessorConfig::new(FS), set.clone(), params, Monitor::Mono);
                 let len = d_tot + set.hilbert.n + B;
                 let mut imp = vec![0.0; len];
                 imp[0] = 1.0;
@@ -47,7 +43,8 @@ fn row09_fir_latency() {
                     .max_by(|&a, &b| ol[a].abs().total_cmp(&ol[b].abs()))
                     .unwrap();
                 let err = (peak as f64 - expect as f64).abs()
-                    + (p.latency_samples() as f64 - expect as f64).abs();
+                    + (p.latency_samples() as f64 - expect as f64).abs()
+                    + (set.spec.latency() as f64 - expect as f64).abs();
                 row.case(
                     format!("tol {} dB, fe = {fe} Hz, λ = {lambda}", tol.db()),
                     err,

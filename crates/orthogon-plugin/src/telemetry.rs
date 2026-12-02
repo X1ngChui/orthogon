@@ -1,11 +1,12 @@
-//! Display data from the audio thread to the editor: output peaks, the measured correlation,
-//! scope samples and the engine status.
+//! Data between the audio thread and the editor: output peaks, the measured correlation, scope
+//! samples and the engine status go to the editor; the Mono audition (decision D50) comes from
+//! it.
 //!
-//! The audio side ([`Tap`]) only does atomic stores and pushes into wait-free queues (`rtrb`);
-//! nothing on it allocates, locks or blocks, and a full queue just skips the data. The editor
-//! side ([`Feed`]) drains the queues once per frame.
+//! The audio side ([`Tap`]) only does atomic loads and stores and pushes into wait-free queues
+//! (`rtrb`); nothing on it allocates, locks or blocks, and a full queue just skips the data. The
+//! editor side ([`Feed`]) drains the queues once per frame.
 
-use orthogon_dsp::ReadOuts;
+use orthogon_dsp::{Monitor, ReadOuts};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -44,8 +45,10 @@ struct Shared {
     peaks: [AtomicU32; 3],
     /// Measured correlation of the output (`f32` bits); NaN while the output is silent.
     correlation: AtomicU32,
-    /// The editor is open: only then are scope samples sent.
+    /// The editor is open: only then are scope samples sent and the audition applied.
     open: AtomicBool,
+    /// The editor's Mono audition is on.
+    mono: AtomicBool,
 }
 
 /// Creates the two ends.
@@ -139,6 +142,16 @@ impl Tap {
         }
     }
 
+    /// The monitor mode to apply: the mono sum while the editor is open with the Mono audition
+    /// on, otherwise the normal output. Real-time safe.
+    pub fn audition(&self) -> Monitor {
+        if self.shared.open.load(Ordering::Relaxed) && self.shared.mono.load(Ordering::Relaxed) {
+            Monitor::Mono
+        } else {
+            Monitor::Stereo
+        }
+    }
+
     /// Publishes the engine status when it has changed. Real-time safe.
     pub fn status(&mut self, status: Status) {
         if self.sent != Some(status) && self.status.push(status).is_ok() {
@@ -157,9 +170,16 @@ pub struct Feed {
 }
 
 impl Feed {
-    /// Tells the audio side whether the editor is open (scope samples are sent only then).
+    /// Tells the audio side whether the editor is open (scope samples are sent and the audition
+    /// applied only then). Opening or closing ends any audition.
     pub fn set_open(&self, open: bool) {
+        self.shared.mono.store(false, Ordering::Relaxed);
         self.shared.open.store(open, Ordering::Relaxed);
+    }
+
+    /// Turns the Mono audition on or off (applied while the editor is open).
+    pub fn set_mono_audition(&self, on: bool) {
+        self.shared.mono.store(on, Ordering::Relaxed);
     }
 
     /// Largest |sample| of left, right and the mono fold-down since the last call.

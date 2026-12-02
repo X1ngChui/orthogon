@@ -3,14 +3,15 @@
 //! One fixed canvas of 680 × 448 points, enlarged as a whole by the UI scale (75–250 %, on
 //! top of the system's display scale; decision D35):
 //!
-//! * top bar: product mark, preset browser (previous/next, list, save, more), latency (or
-//!   "Updating…" while a change is applied), the settings (gear) menu with the editor size;
+//! * top bar: product mark, preset browser (previous/next, list, save, more), the "Monitoring"
+//!   label while the Mono audition is on, latency (or "Updating…" while a change is applied),
+//!   the settings (gear) menu with the editor size;
 //! * two sections, each a display above the controls it reflects:
-//!   - stereo image: quadrature scope and correlation; width and mono/stereo priority;
-//!   - output: meters; output level and monitor (with a label while a listening aid is on);
+//!   - stereo image: quadrature scope and correlation; width and the Level anchor slider;
+//!   - output: meters with the Mono audition button; output level;
 //! * the advanced drawer covers the controls row while open (the displays stay visible):
-//!   stereo (swap sides, keep original stereo, source, phase rotation) and accuracy
-//!   (accurate down to, precision);
+//!   input (keep original stereo), image (swap sides, phase rotation) and quality (Low reach
+//!   with the latency it gives);
 //! * status bar: hover help (empty unless a control is hovered), advanced, bypass.
 //!
 //! No theoretical or derived values are shown, only controls, meters and plain-language
@@ -22,10 +23,7 @@ mod scope;
 pub mod theme;
 mod widgets;
 
-use crate::params::{
-    MonitorChoice, OrientationChoice, OrthogonParams, PresetRef, ToleranceChoice, description,
-    level_law_text,
-};
+use crate::params::{OrthogonParams, PresetRef, description, level_anchor_text};
 use crate::presets::{self, Library, Musical, Preset};
 use crate::telemetry::{Feed, Status};
 use egui::{Align2, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -35,7 +33,7 @@ use nice_plug_egui::{EguiEditor, EguiEditorState, EguiNiceSettings, NiceEguiApp,
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use theme::{ACCENT, COOL, TEXT, TEXT_DIM, TEXT_FAINT};
-use widgets::{Env, KnobStyle, SegStyle};
+use widgets::{Env, KnobStyle};
 
 /// Canvas width in points at 100 %.
 pub const WIDTH: f32 = 680.0;
@@ -65,6 +63,54 @@ pub fn regions() -> [Rect; 4] {
         r(C.0, SECTION_TOP, C.1, SECTION_BOTTOM),
         r(0.0, STATUS_TOP, WIDTH, HEIGHT),
     ]
+}
+
+/// Top bar: previous, next, preset name, save, more, gear (x ranges in points).
+const PREV: (f32, f32) = (180.0, 204.0);
+const NEXT: (f32, f32) = (208.0, 232.0);
+const NAME: (f32, f32) = (237.0, 389.0);
+const SAVE: (f32, f32) = (394.0, 436.0);
+const MORE: (f32, f32) = (441.0, 467.0);
+const GEAR: (f32, f32) = (640.0, 668.0);
+/// Right edge of the "Monitoring" label and of the latency text.
+const MONITORING_RIGHT: f32 = 569.0;
+const LATENCY_RIGHT: f32 = 632.0;
+/// Left edge of the drawer's Image group (Input lies left of it, Quality is the Output column).
+const DRAWER_IMAGE: f32 = 196.0;
+/// Mono audition button in the Output header (x range).
+const AUDITION: (f32, f32) = (600.0, 656.0);
+
+/// A press on the Mono button shorter than this is a click, which keeps the audition on; a
+/// longer press is a momentary audition that ends on release (decision D50).
+pub const AUDITION_CLICK_S: f64 = 0.3;
+
+/// The Mono audition: editor-only, never saved (decision D50).
+#[derive(Clone, Copy, Debug, Default)]
+struct AuditionState {
+    /// Kept on by a click.
+    latched: bool,
+    /// The button is held down: since when, and whether the audition was kept on when pressed.
+    held: Option<(f64, bool)>,
+}
+
+impl AuditionState {
+    /// Whether the mono sum is heard now.
+    fn active(&self) -> bool {
+        self.held.is_some() || self.latched
+    }
+
+    /// A press: the audition sounds while held; one kept on ends (a second click releases it).
+    fn press(&mut self, now: f64) {
+        self.held = Some((now, self.latched));
+        self.latched = false;
+    }
+
+    /// The release: a short press (a click) keeps the audition on, unless it was on already.
+    fn release(&mut self, now: f64) {
+        if let Some((since, was_latched)) = self.held.take() {
+            self.latched = !was_latched && now - since < AUDITION_CLICK_S;
+        }
+    }
 }
 
 /// Open pop-up menu.
@@ -114,6 +160,7 @@ pub struct EditorState {
     user_presets: Vec<Preset>,
     /// An error to show in the status bar, until the given time.
     message: Option<(String, f64)>,
+    audition: AuditionState,
 }
 
 impl EditorState {
@@ -125,6 +172,19 @@ impl EditorState {
     /// Opens the preset list.
     pub fn open_preset_list(&mut self) {
         self.menu = Menu::Presets;
+    }
+
+    /// Keeps the Mono audition on or off, as a click on its button does (tests, screenshots).
+    pub fn latch_mono_audition(&mut self, on: bool) {
+        self.audition = AuditionState {
+            latched: on,
+            held: None,
+        };
+    }
+
+    /// Whether the Mono audition is heard now.
+    pub fn mono_audition(&self) -> bool {
+        self.audition.active()
     }
 
     /// Uses `library` for user presets instead of the per-user folder (tests, screenshots).
@@ -174,17 +234,18 @@ const HELP_SAVE: &str = "Saves the settings to the current user preset (for a fa
 const HELP_MORE: &str = "Save as, rename or delete a user preset, or open the preset folder.";
 const HELP_USER_PRESET: &str = "A preset you saved.";
 const HELP_GEAR: &str = "Settings: editor size.";
+const HELP_AUDITION: &str = "Hold to hear the mono sum; click to keep it on.";
 const HELP_SCALE: &str = "Editor size, on top of the system's display scale.";
-const HELP_ADVANCED: &str = "Expert settings: swap sides, phase rotation, source, keep original \
-    stereo, accuracy and precision.";
+const HELP_ADVANCED: &str = "Expert settings: keep original stereo, swap sides, phase rotation \
+    and low reach.";
 const HELP_SCOPE: &str = "The low end of the output: a vertical line is mono, a circle is the \
     full effect.";
 const HELP_CORRELATION: &str = "How alike the two channels are: +1 is mono, 0 is fully wide, \
     below 0 the mono sum starts to lose level.";
 const HELP_METERS: &str = "Output level of the left and right channels and of the mono sum (M).";
 const HELP_LATENCY: &str = "The delay Orthogon adds; the host compensates it automatically.";
-const HELP_LISTENING: &str = "A listening aid is on: this is not the normal output; it returns \
-    to Stereo when the project is loaded.";
+const HELP_MONITORING: &str = "You are hearing the mono sum, not the normal output; click the lit \
+    Mono button to return to it.";
 
 /// The egui application.
 pub struct OrthogonEditor {
@@ -242,9 +303,16 @@ impl NiceEguiApp for OrthogonEditor {
     }
 
     fn editor_closed(&mut self) {
-        self.feed.set_open(false);
+        closed(&mut self.state, &self.feed);
         self.gui = None;
     }
+}
+
+/// The editor window closed: any audition ends, so the plug-in never keeps playing a listening
+/// aid that nobody can see (decision D50).
+pub fn closed(state: &mut EditorState, feed: &Feed) {
+    state.audition = AuditionState::default();
+    feed.set_open(false);
 }
 
 /// Creates the editor.
@@ -335,7 +403,8 @@ pub fn draw(
 
     // Sections: displays.
     stereo_image(ui, &mut env, state, correlation, dt, &rect, &at);
-    output(ui, &mut env, state, params, &rect, &at);
+    output(ui, &mut env, state, &rect, &at);
+    feed.set_mono_audition(state.audition.active());
     for (x0, x1) in [A, C] {
         let p = ui.painter();
         p.hline(
@@ -347,9 +416,9 @@ pub fn draw(
 
     // Controls row, or the advanced drawer in its place.
     if state.advanced {
-        advanced(ui, &mut env, params, &rect, &at);
+        advanced(ui, &mut env, params, fs, &rect, &at);
     } else {
-        controls(ui, &mut env, params, &rect, &at);
+        controls(ui, &mut env, params, &at);
     }
 
     status_bar(ui, &mut env, state, params, &rect, &at);
@@ -429,15 +498,15 @@ fn top_bar(
         .as_ref()
         .is_none_or(|p| !p.values.matches(&Musical::capture(params)));
     let chevron = |dir: i8| move |ui: &Ui, c: Pos2, col| widgets::chevron(ui, c, dir, col);
-    let prev = rect(190.0, 12.0, 214.0, 36.0);
+    let prev = rect(PREV.0, 12.0, PREV.1, 36.0);
     if widgets::icon_button(ui, env, "prev", prev, true, HELP_PREV, chevron(-1)) {
         step_preset(env, state, params, -1);
     }
-    let next = rect(218.0, 12.0, 242.0, 36.0);
+    let next = rect(NEXT.0, 12.0, NEXT.1, 36.0);
     if widgets::icon_button(ui, env, "next", next, true, HELP_NEXT, chevron(1)) {
         step_preset(env, state, params, 1);
     }
-    let name_box = rect(248.0, 12.0, 446.0, 36.0);
+    let name_box = rect(NAME.0, 12.0, NAME.1, 36.0);
     let response = ui.interact(name_box, ui.scope_id().with("preset-name"), Sense::click());
     env.hover_help(&response, HELP_LIST);
     if response.clicked() {
@@ -466,7 +535,7 @@ fn top_bar(
     let name = format!("{}{}", current.name, if modified { " *" } else { "" });
     let clip = Rect::from_min_max(
         name_box.min + vec2(10.0, 0.0),
-        name_box.max - vec2(24.0, 0.0),
+        name_box.max - vec2(22.0, 0.0),
     );
     p.with_clip_rect(clip).text(
         pos2(clip.left(), name_box.center().y),
@@ -484,14 +553,14 @@ fn top_bar(
     if widgets::button(
         ui,
         env,
-        rect(452.0, 12.0, 502.0, 36.0),
+        rect(SAVE.0, 12.0, SAVE.1, 36.0),
         "Save",
         false,
         HELP_SAVE,
     ) {
         save_preset(state, params, now(ui));
     }
-    let more = rect(508.0, 12.0, 536.0, 36.0);
+    let more = rect(MORE.0, 12.0, MORE.1, 36.0);
     if widgets::icon_button(ui, env, "more", more, true, HELP_MORE, |ui, c, col| {
         for dx in [-5.0, 0.0, 5.0] {
             ui.painter().circle_filled(c + vec2(dx, 0.0), 1.4, col);
@@ -504,8 +573,25 @@ fn top_bar(
         };
     }
 
+    // While the Mono audition is on: an amber "Monitoring" label.
+    if state.audition.active() {
+        let galley = ui.painter().layout_no_wrap(
+            "Monitoring: Mono".to_string(),
+            theme::font_semibold(9.5),
+            ACCENT,
+        );
+        let w = galley.size().x + 14.0;
+        let pill = Rect::from_min_max(at(MONITORING_RIGHT - w, 14.0), at(MONITORING_RIGHT, 34.0));
+        let r = ui.interact(pill, ui.scope_id().with("monitoring"), Sense::hover());
+        env.hover_help(&r, HELP_MONITORING);
+        let p = ui.painter();
+        p.rect_filled(pill, 10.0, theme::fade(ACCENT, 0.16));
+        p.rect_stroke(pill, 10.0, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+        p.galley(pill.center() - galley.size() / 2.0, galley, ACCENT);
+    }
+
     // Latency, or "Updating…" while a change is being applied.
-    let right = at(626.0, 24.0);
+    let right = at(LATENCY_RIGHT, 24.0);
     if show_updating {
         let a = 0.55 + 0.35 * (env.time * 7.5).sin() as f32;
         ui.painter().text(
@@ -529,7 +615,7 @@ fn top_bar(
         env.hover_help(&resp, HELP_LATENCY);
         ui.painter().galley(r.min, galley, TEXT_FAINT);
     }
-    let gear = rect(636.0, 12.0, 664.0, 36.0);
+    let gear = rect(GEAR.0, 12.0, GEAR.1, 36.0);
     if widgets::icon_button(ui, env, "gear", gear, true, HELP_GEAR, |ui, c, col| {
         widgets::gear(ui, c, 7.0, col)
     }) {
@@ -630,50 +716,43 @@ fn output(
     ui: &mut Ui,
     env: &mut Env<'_>,
     state: &mut EditorState,
-    params: &OrthogonParams,
     rect: &RectFn<'_>,
     at: &AtFn<'_>,
 ) {
     let out = rect(C.0, SECTION_TOP, C.1, SECTION_BOTTOM);
     widgets::panel(ui, out);
     widgets::header(ui, at(C.0 + 12.0, 66.0), "Output", TEXT_DIM);
-    let meter_rect = rect(C.0 + 8.0, 84.0, C.1 - 10.0, 280.0);
+    let meter_rect = rect(C.0 + 8.0, 88.0, C.1 - 10.0, 282.0);
     state.meters.draw(ui, meter_rect);
     let r = ui.interact(meter_rect, ui.scope_id().with("meters"), Sense::hover());
     env.hover_help(&r, HELP_METERS);
-    // Listening aids: amber outline and a label in the section header.
-    let label = match params.monitor.value() {
-        MonitorChoice::Mono => Some("Monitoring: Mono"),
-        MonitorChoice::Side => Some("Monitoring: Side"),
-        MonitorChoice::Stereo => None,
-    };
-    if let Some(text) = label {
+
+    // Mono audition: hold to listen, click to keep on (decision D50).
+    let now = env.time;
+    widgets::headphones(ui, at(AUDITION.0 - 14.0, 70.0), TEXT_FAINT);
+    let button = rect(AUDITION.0, 60.0, AUDITION.1, 80.0);
+    let response = ui.interact(
+        button,
+        ui.scope_id().with("audition"),
+        Sense::click_and_drag(),
+    );
+    env.hover(&response, HELP_AUDITION);
+    let down = response.is_pointer_button_down_on();
+    if down && state.audition.held.is_none() {
+        state.audition.press(now);
+    } else if !down && state.audition.held.is_some() {
+        state.audition.release(now);
+    }
+    let on = state.audition.active();
+    widgets::audition_button(ui, button, "Mono", on, response.hovered());
+    if on {
         ui.painter()
             .rect_stroke(out, 8.0, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
-        let galley =
-            ui.painter()
-                .layout_no_wrap(text.to_string(), theme::font_semibold(10.0), ACCENT);
-        let pill = Rect::from_min_size(
-            at(C.1 - 12.0, 62.0) - vec2(galley.size().x + 18.0, 0.0),
-            vec2(galley.size().x + 18.0, 18.0),
-        );
-        let r = ui.interact(pill, ui.scope_id().with("monitor-pill"), Sense::hover());
-        env.hover_help(&r, HELP_LISTENING);
-        let p = ui.painter();
-        p.rect_filled(pill, 9.0, theme::fade(ACCENT, 0.16));
-        p.rect_stroke(pill, 9.0, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
-        p.galley(pill.center() - galley.size() / 2.0, galley, ACCENT);
     }
 }
 
-fn controls(
-    ui: &mut Ui,
-    env: &mut Env<'_>,
-    params: &OrthogonParams,
-    rect: &RectFn<'_>,
-    at: &AtFn<'_>,
-) {
-    // Stereo image: width and mono/stereo priority.
+fn controls(ui: &mut Ui, env: &mut Env<'_>, params: &OrthogonParams, at: &AtFn<'_>) {
+    // Stereo image: width and the Level anchor.
     widgets::knob(
         ui,
         env,
@@ -690,63 +769,57 @@ fn controls(
     p.text(
         at(160.0, 322.0),
         Align2::LEFT_CENTER,
-        "Mono priority",
-        theme::font(10.5),
+        "Mono",
+        theme::font_medium(11.0),
         COOL,
     );
     p.text(
         at(386.0, 322.0),
         Align2::RIGHT_CENTER,
-        "Stereo priority",
-        theme::font(10.5),
+        "Stereo",
+        theme::font_medium(11.0),
         ACCENT,
     );
-    widgets::hslider(
+    let (track_a, track_b) = (at(168.0, 348.0), at(378.0, 348.0));
+    let response = widgets::hslider(
         ui,
         env,
-        &params.level_law,
-        "level_law",
-        at(168.0, 348.0),
-        at(378.0, 348.0),
+        &params.level_anchor,
+        "level_anchor",
+        track_a,
+        track_b,
         0.5,
         [COOL, ACCENT],
         &[0.5],
         true,
-        description("level_law"),
+        description("level_anchor"),
     );
-    ui.painter().text(
-        at(273.0, 376.0),
-        Align2::CENTER_CENTER,
-        level_law_text(params.level_law.value()),
-        theme::font_medium(12.5),
-        TEXT,
-    );
+    // No permanent value text: a small read-out of the lean only while hovered or dragged.
+    if response.hovered() || response.dragged() {
+        let v = nice_plug::prelude::Param::unmodulated_normalized_value(&params.level_anchor);
+        let galley = ui.painter().layout_no_wrap(
+            level_anchor_text(params.level_anchor.value()),
+            theme::font_medium(10.5),
+            TEXT_DIM,
+        );
+        let half = galley.size().x / 2.0;
+        let x = (track_a.x + v * (track_b.x - track_a.x)).clamp(track_a.x + half, track_b.x - half);
+        ui.painter()
+            .galley(pos2(x - half, at(0.0, 368.0).y), galley, TEXT_DIM);
+    }
 
-    // Output and monitor.
+    // Output.
     widgets::knob(
         ui,
         env,
         &params.output_gain,
         "output_gain",
-        at(C.0 + 52.0, 340.0),
+        at(C.0 + 130.0, 340.0),
         KnobStyle::NORMAL.color(TEXT_DIM).origin(24.0 / 36.0),
         "Output",
         description("output_gain"),
         &[24.0 / 36.0],
         true,
-    );
-    widgets::header(ui, at(C.0 + 128.0, 300.0), "Monitor", TEXT_DIM);
-    widgets::segmented(
-        ui,
-        env,
-        &params.monitor,
-        "monitor",
-        rect(C.0 + 126.0, 316.0, C.1 - 12.0, 404.0),
-        &["Stereo", "Mono", "Side"],
-        true,
-        SegStyle::Caps,
-        true,
-        description("monitor"),
     );
 }
 
@@ -754,6 +827,7 @@ fn advanced(
     ui: &mut Ui,
     env: &mut Env<'_>,
     params: &OrthogonParams,
+    sample_rate: f64,
     rect: &RectFn<'_>,
     at: &AtFn<'_>,
 ) {
@@ -766,105 +840,95 @@ fn advanced(
         Stroke::new(1.0, theme::fade(ACCENT, 0.35)),
         StrokeKind::Inside,
     );
-    widgets::vline(
-        ui,
-        at(404.0, 0.0).x,
-        at(0.0, DIVIDER + 10.0).y..=at(0.0, SECTION_BOTTOM - 10.0).y,
-    );
+    for x in [DRAWER_IMAGE, C.0 - 4.0] {
+        widgets::vline(
+            ui,
+            at(x, 0.0).x,
+            at(0.0, DIVIDER + 10.0).y..=at(0.0, SECTION_BOTTOM - 10.0).y,
+        );
+    }
     let text = |ui: &Ui, x: f32, y: f32, s: &str| {
         ui.painter()
             .text(at(x, y), Align2::LEFT_CENTER, s, theme::font(11.0), TEXT);
     };
 
-    // Stereo.
-    widgets::header(ui, at(A.0 + 12.0, 300.0), "Stereo", TEXT_DIM);
-    widgets::enum_switch(
-        ui,
-        env,
-        &params.orientation,
-        "orientation",
-        at(36.0, 328.0),
-        10.0,
-        OrientationChoice::RightLeads,
-        OrientationChoice::LeftLeads,
-        description("orientation"),
-    );
-    text(ui, 54.0, 328.0, "Swap sides");
+    // Input.
+    widgets::header(ui, at(A.0 + 12.0, 300.0), "Input", TEXT_DIM);
     widgets::power(
         ui,
         env,
-        &params.keep_side,
-        "keep_side",
-        at(36.0, 356.0),
+        &params.keep_stereo,
+        "keep_stereo",
+        at(36.0, 340.0),
         10.0,
-        description("keep_side"),
+        description("keep_stereo"),
         true,
     );
-    text(ui, 54.0, 356.0, "Keep original stereo");
-    widgets::segmented(
+    text(ui, 54.0, 340.0, "Keep original stereo");
+
+    // Image.
+    widgets::header(ui, at(DRAWER_IMAGE + 12.0, 300.0), "Image", TEXT_DIM);
+    widgets::power(
         ui,
         env,
-        &params.source,
-        "source",
-        rect(26.0, 378.0, 206.0, 402.0),
-        &["Both", "Left", "Right"],
-        false,
-        SegStyle::Caps,
+        &params.swap_sides,
+        "swap_sides",
+        at(DRAWER_IMAGE + 24.0, 340.0),
+        10.0,
+        description("swap_sides"),
         true,
-        description("source"),
     );
-    ui.painter().text(
-        at(214.0, 390.0),
-        Align2::LEFT_CENTER,
-        "SOURCE",
-        theme::font(9.5),
-        TEXT_DIM,
-    );
+    text(ui, DRAWER_IMAGE + 42.0, 340.0, "Swap sides");
     widgets::knob(
         ui,
         env,
-        &params.mono_phase,
-        "mono_phase",
-        at(326.0, 336.0),
+        &params.phase_rotation,
+        "phase_rotation",
+        at(350.0, 336.0),
         KnobStyle::SMALL.origin(0.5),
         "Phase rotation",
-        description("mono_phase"),
+        description("phase_rotation"),
         &[0.25, 0.5, 0.75],
         true,
     );
 
-    // Accuracy.
-    widgets::header(ui, at(C.0 + 12.0, 300.0), "Accuracy", TEXT_DIM);
+    // Quality: Low reach and the latency it gives (live, before the change is applied).
+    widgets::header(ui, at(C.0 + 12.0, 300.0), "Quality", TEXT_DIM);
     widgets::knob(
         ui,
         env,
-        &params.fir_edge,
-        "fir_edge",
-        at(C.0 + 64.0, 340.0),
+        &params.low_reach,
+        "low_reach",
+        at(C.0 + 64.0, 336.0),
         KnobStyle::SMALL.color(COOL),
-        "Accurate down to",
-        description("fir_edge"),
+        "Low reach",
+        description("low_reach"),
         &[],
         true,
     );
+    let spec = orthogon_dsp::params::design_spec(sample_rate, f64::from(params.low_reach.value()));
+    let latency_ms = spec.latency() as f64 / sample_rate * 1000.0;
+    // A small display beside the knob, captioned like it.
+    let display = rect(C.0 + 138.0, 322.0, C.1 - 26.0, 350.0);
+    ui.painter().rect_filled(display, 5.0, theme::TRACK);
     ui.painter().text(
-        at(C.0 + 150.0, 300.0),
-        Align2::LEFT_TOP,
-        "PRECISION",
-        theme::font(9.5),
-        TEXT_DIM,
+        display.center(),
+        Align2::CENTER_CENTER,
+        format!("{latency_ms:.1} ms"),
+        theme::font_medium(13.5),
+        TEXT,
     );
-    widgets::segmented::<ToleranceChoice>(
+    let resp = ui.interact(
+        display,
+        ui.scope_id().with("drawer-latency"),
+        Sense::hover(),
+    );
+    env.hover_help(&resp, HELP_LATENCY);
+    widgets::caption(
         ui,
-        env,
-        &params.fir_tolerance,
-        "fir_tolerance",
-        rect(C.0 + 148.0, 316.0, C.1 - 12.0, 404.0),
-        &["Low", "Normal", "High", "Highest"],
-        true,
-        SegStyle::Plain,
-        true,
-        description("fir_tolerance"),
+        pos2(display.center().x, at(0.0, 360.0).y),
+        "Latency",
+        TEXT_DIM,
     );
 }
 
@@ -986,7 +1050,7 @@ fn preset_list(
     let factory_count = all.len() - user;
     let content = 2.0 * 22.0 + (factory_count + user.max(1)) as f32 * row_h + 8.0;
     let height = content.min(HEIGHT - 50.0);
-    let frame = rect(248.0, 40.0, 446.0, 40.0 + height);
+    let frame = rect(NAME.0, 40.0, NAME.0 + 198.0, 40.0 + height);
     let mut chosen = None;
     let mut help = None;
     egui::Area::new(widgets::area_id("preset-list"))
@@ -1049,7 +1113,7 @@ fn preset_list(
         state.menu = Menu::None;
         return;
     }
-    close_on_outside_click(ui, state, frame, rect(248.0, 12.0, 446.0, 36.0));
+    close_on_outside_click(ui, state, frame, rect(NAME.0, 12.0, NAME.1, 36.0));
 }
 
 fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, rect: &RectFn<'_>) {
@@ -1062,7 +1126,12 @@ fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, r
         ("Delete\u{2026}", user),
         ("Show preset folder", folder),
     ];
-    let frame = rect(488.0, 40.0, 664.0, 40.0 + 8.0 + 24.0 * items.len() as f32);
+    let frame = rect(
+        MORE.0,
+        40.0,
+        MORE.0 + 176.0,
+        40.0 + 8.0 + 24.0 * items.len() as f32,
+    );
     let mut clicked = None;
     egui::Area::new(widgets::area_id("actions"))
         .order(egui::Order::Foreground)
@@ -1105,7 +1174,7 @@ fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, r
                 }
             }
         }
-        None => close_on_outside_click(ui, state, frame, rect(508.0, 12.0, 536.0, 36.0)),
+        None => close_on_outside_click(ui, state, frame, rect(MORE.0, 12.0, MORE.1, 36.0)),
     }
 }
 
@@ -1117,7 +1186,12 @@ fn settings_menu(
     rect: &RectFn<'_>,
 ) {
     let current = params.ui_scale();
-    let frame = rect(532.0, 40.0, 664.0, 40.0 + 30.0 + 24.0 * SCALES.len() as f32);
+    let frame = rect(
+        GEAR.1 - 132.0,
+        40.0,
+        GEAR.1,
+        40.0 + 30.0 + 24.0 * SCALES.len() as f32,
+    );
     let mut chosen = None;
     egui::Area::new(widgets::area_id("settings"))
         .order(egui::Order::Foreground)
@@ -1158,7 +1232,7 @@ fn settings_menu(
         state.menu = Menu::None;
         return;
     }
-    close_on_outside_click(ui, state, frame, rect(636.0, 12.0, 664.0, 36.0));
+    close_on_outside_click(ui, state, frame, rect(GEAR.0, 12.0, GEAR.1, 36.0));
 }
 
 fn dialog(

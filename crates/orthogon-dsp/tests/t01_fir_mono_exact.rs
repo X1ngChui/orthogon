@@ -10,7 +10,7 @@ use common::verify::Row;
 use common::*;
 use orthogon_dsp::design::FirTolerance;
 use orthogon_dsp::simd::Kernels;
-use orthogon_dsp::{AutoParams, Monitor, Orientation, Processor, ProcessorConfig, Source};
+use orthogon_dsp::{AutoParams, Monitor, Orientation, Processor, ProcessorConfig};
 use std::f64::consts::FRAC_PI_2;
 
 const LIMIT: f64 = 1.0 / (1u64 << 22) as f64;
@@ -71,15 +71,7 @@ fn row01_fir_mono_exact() {
                 g.sgs[i] = sigma * (0.5 * theta).tan();
                 g.kappa[i] = rng.uniform();
             }
-            let (l, r) = run_engine(
-                set.clone(),
-                simd,
-                Source::Mid,
-                Monitor::Stereo,
-                l_in,
-                r_in,
-                &g,
-            );
+            let (l, r) = run_engine(set.clone(), simd, Monitor::Stereo, l_in, r_in, &g);
             let e = mono_error(&l, &r, src_ref, d_tot);
             row.case(
                 format!("engine, {sname}, {input}, per-sample random θ, σ, κ"),
@@ -99,7 +91,6 @@ fn row01_fir_mono_exact() {
             level_law: 0.0,
             ..AutoParams::default()
         },
-        Source::Mid,
         Monitor::Stereo,
     );
     let (mut l32, mut r32): (Vec<f32>, Vec<f32>) = (

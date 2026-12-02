@@ -1,39 +1,39 @@
 {
-  "commit": "694ec14+",
+  "commit": "591ee7b+",
   "date": "2026-12-02",
   "frames": 4096,
   "rows": [
     {
-      "cpu_percent": 0.05997882658504637,
-      "cpu_percent_per_channel": 0.029989413292523186,
+      "cpu_percent": 0.06412279430593196,
+      "cpu_percent_per_channel": 0.03206139715296598,
       "fs": 48000.0,
       "id": "fir/default_48k",
       "label": "48 kHz, default settings",
-      "ns_per_frame": 12.49558887188466
+      "ns_per_frame": 13.35891548040249
     },
     {
-      "cpu_percent": 0.08927214579884947,
-      "cpu_percent_per_channel": 0.044636072899424735,
+      "cpu_percent": 0.0920496535545925,
+      "cpu_percent_per_channel": 0.04602482677729625,
       "fs": 48000.0,
       "id": "fir/all_kernels_48k",
       "label": "48 kHz, phase rotation + stereo input with keep original stereo (both kernels)",
-      "ns_per_frame": 18.59836370809364
+      "ns_per_frame": 19.17701115720677
     },
     {
-      "cpu_percent": 2.537698019065555,
-      "cpu_percent_per_channel": 1.2688490095327776,
+      "cpu_percent": 2.2107890365870513,
+      "cpu_percent_per_channel": 1.1053945182935256,
       "fs": 192000.0,
       "id": "fir/worst_192k_default_params",
-      "label": "192 kHz, accurate down to 5 Hz, highest precision, default parameters",
-      "ns_per_frame": 132.171771826331
+      "label": "192 kHz, Low reach 5 Hz, default parameters",
+      "ns_per_frame": 115.14526232224225
     },
     {
-      "cpu_percent": 4.9764975163225875,
-      "cpu_percent_per_channel": 2.4882487581612938,
+      "cpu_percent": 4.316622553686682,
+      "cpu_percent_per_channel": 2.158311276843341,
       "fs": 192000.0,
       "id": "fir/worst_192k_all_kernels",
-      "label": "192 kHz, accurate down to 5 Hz, highest precision, both kernels",
-      "ns_per_frame": 259.1925789751348
+      "label": "192 kHz, Low reach 5 Hz, both kernels",
+      "ns_per_frame": 224.82409133784805
     }
   ],
   "simd_level": "Avx512"

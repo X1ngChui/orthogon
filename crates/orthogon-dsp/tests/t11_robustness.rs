@@ -9,9 +9,7 @@ mod common;
 use common::verify::Row;
 use common::*;
 use orthogon_dsp::design::FirTolerance;
-use orthogon_dsp::{
-    AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig, Source,
-};
+use orthogon_dsp::{AutoParams, FirKernelSet, Monitor, Orientation, Processor, ProcessorConfig};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -75,7 +73,7 @@ fn row11_fir_robustness() {
         "Robustness",
         "(a) 1 s full-scale noise burst then 60 s silence; (b) NaN/±Inf/f32::MAX injected into the \
          input; (c) 30 s of noise with random sub-block sizes, random automation, and random \
-         structural changes (kernel sets with different fe and tolerance, source, monitor); \
+         structural changes (kernel sets with different fe and tolerance, monitor); \
          allocation events counted on the processing calls",
         "no NaN/Inf, no subnormal output, silence decays to exact zero, 0 allocation events",
         "count",
@@ -84,13 +82,7 @@ fn row11_fir_robustness() {
     let cfg = ProcessorConfig::new(FS);
 
     // (a) Silence after a burst.
-    let mut p = Processor::new(
-        cfg,
-        set.clone(),
-        AutoParams::default(),
-        Source::Mid,
-        Monitor::Stereo,
-    );
+    let mut p = Processor::new(cfg, set.clone(), AutoParams::default(), Monitor::Stereo);
     let burst: Vec<f32> = white_noise(FS as usize, 1, 1.0)
         .iter()
         .map(|&v| v as f32)
@@ -126,13 +118,7 @@ fn row11_fir_robustness() {
     row.case("(a) allocation events", allocs as f64, 0.0);
 
     // (b) Non-finite input.
-    let mut p = Processor::new(
-        cfg,
-        set.clone(),
-        AutoParams::default(),
-        Source::Mid,
-        Monitor::Stereo,
-    );
+    let mut p = Processor::new(cfg, set.clone(), AutoParams::default(), Monitor::Stereo);
     let mut x: Vec<f32> = white_noise(FS as usize, 2, 0.5)
         .iter()
         .map(|&v| v as f32)
@@ -155,20 +141,14 @@ fn row11_fir_robustness() {
         (20.0, FirTolerance::Db0p1),
         (10.0, FirTolerance::Db0p01),
         (60.0, FirTolerance::Db1),
-        (5.0, FirTolerance::Db0p01),
+        (5.0, FirTolerance::Db0p1),
         (30.0, FirTolerance::Db0p5),
         (15.0, FirTolerance::Db0p1),
     ]
     .iter()
     .map(|&(fe, tol)| kernel_set(FS, fe, tol))
     .collect();
-    let mut p = Processor::new(
-        cfg,
-        set.clone(),
-        AutoParams::default(),
-        Source::Mid,
-        Monitor::Stereo,
-    );
+    let mut p = Processor::new(cfg, set.clone(), AutoParams::default(), Monitor::Stereo);
     let n = 30 * FS as usize;
     let xl: Vec<f32> = white_noise(n, 3, 0.8).iter().map(|&v| v as f32).collect();
     let xr: Vec<f32> = white_noise(n, 4, 0.8).iter().map(|&v| v as f32).collect();
@@ -198,22 +178,13 @@ fn row11_fir_robustness() {
         };
         let structural = rng.uniform();
         let next = if structural < 0.04 { pool.pop() } else { None };
-        let source = [Source::Mid, Source::Left, Source::Right][rng.below(3)];
-        let monitor = [
-            Monitor::Stereo,
-            Monitor::Mono,
-            Monitor::Side,
-            Monitor::Reference,
-        ][rng.below(4)];
+        let monitor = [Monitor::Stereo, Monitor::Mono, Monitor::Reference][rng.below(3)];
         let ((), a) = audio_thread(|| {
             p.set_params(params);
             if let Some(k) = next {
                 p.submit(k);
             }
-            if (0.04..0.06).contains(&structural) {
-                p.set_source(source);
-            }
-            if (0.06..0.08).contains(&structural) {
+            if (0.04..0.08).contains(&structural) {
                 p.set_monitor(monitor);
             }
             p.process_f32_in_place(&mut l[i..i + len], &mut r[i..i + len]);

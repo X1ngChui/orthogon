@@ -89,7 +89,6 @@ impl Plugin for Orthogon {
     }
 
     fn filter_state(state: &mut PluginState) {
-        state::reset_listening_aids(state);
         match state::migrate(state) {
             Migrated::Current => {}
             Migrated::From(v) => nice_log!(
@@ -141,7 +140,8 @@ impl Plugin for Orthogon {
             pos_samples: t.pos_samples(),
             loop_range: t.loop_range_samples(),
         };
-        let settings = self.params.settings();
+        let mut settings = self.params.settings();
+        settings.monitor = self.tap.audition();
         let [left, right] = buffer.as_slice() else {
             return ProcessStatus::Error("expected a stereo buffer");
         };

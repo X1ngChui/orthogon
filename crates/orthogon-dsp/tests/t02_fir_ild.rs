@@ -9,9 +9,9 @@ mod common;
 
 use common::verify::Row;
 use common::*;
+use orthogon_dsp::Monitor;
 use orthogon_dsp::design::FirTolerance;
 use orthogon_dsp::simd::Kernels;
-use orthogon_dsp::{Monitor, Source};
 
 #[test]
 fn row02_fir_ild() {
@@ -43,15 +43,7 @@ fn row02_fir_ild() {
                         sigma,
                         0.0,
                     );
-                    let (l, r) = run_engine(
-                        set.clone(),
-                        simd,
-                        Source::Mid,
-                        Monitor::Stereo,
-                        &imp,
-                        &imp,
-                        &g,
-                    );
+                    let (l, r) = run_engine(set.clone(), simd, Monitor::Stereo, &imp, &imp, &g);
                     let (sl, sr) = (spectrum(&l, nfft), spectrum(&r, nfft));
                     let worst = (1..nfft / 2)
                         .map(|k| (20.0 * (sl[k].norm() / sr[k].norm()).log10()).abs())

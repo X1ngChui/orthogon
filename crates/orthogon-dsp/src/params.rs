@@ -1,28 +1,34 @@
 //! Parameter types and ranges (design document, chapter "Processor specification").
 
-/// Lowest allowed accuracy edge `fe` in Hz.
-pub const ACCURACY_EDGE_MIN_HZ: f64 = 5.0;
-/// Highest allowed accuracy edge `fe` in Hz.
-pub const ACCURACY_EDGE_MAX_HZ: f64 = 60.0;
-/// Default accuracy edge in Hz.
-pub const ACCURACY_EDGE_DEFAULT_HZ: f64 = 20.0;
+use crate::design::FirTolerance;
+use crate::fir::FirDesignSpec;
+
 /// Smoothing time of automatable parameters, and length of every crossfade, in seconds.
 pub const SMOOTHING_SECONDS: f64 = 0.020;
 /// Default convolution block length `B`.
 pub const DEFAULT_BLOCK_SIZE: usize = 256;
-/// Default level law `λ = ½` ("Balanced", decision D28).
+/// Default level law `λ = ½` (Level anchor at the centre, decision D28).
 pub const LEVEL_LAW_DEFAULT: f64 = 0.5;
 
-/// Signal widened by the processor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum Source {
-    /// `(L_in + R_in) / 2` (default).
-    #[default]
-    Mid,
-    /// `L_in`.
-    Left,
-    /// `R_in`.
-    Right,
+/// Lowest Low reach (the accuracy edge `fe`) in Hz.
+pub const LOW_REACH_MIN_HZ: f64 = 5.0;
+/// Highest Low reach in Hz.
+pub const LOW_REACH_MAX_HZ: f64 = 60.0;
+/// Default Low reach in Hz.
+pub const LOW_REACH_DEFAULT_HZ: f64 = 20.0;
+/// Hilbert amplitude tolerance, fixed (decision D51): of the four calibrated tolerances it
+/// gives the most low-end accuracy for its latency (`orthogon-tools compare-tolerances`).
+pub const TOLERANCE: FirTolerance = FirTolerance::Db0p1;
+
+/// Kernel set specification for Low reach `low_reach_hz` at `sample_rate`, with the fixed
+/// tolerance and the default block length.
+pub fn design_spec(sample_rate: f64, low_reach_hz: f64) -> FirDesignSpec {
+    FirDesignSpec {
+        sample_rate,
+        accuracy_edge_hz: low_reach_hz.clamp(LOW_REACH_MIN_HZ, LOW_REACH_MAX_HZ),
+        tolerance: TOLERANCE,
+        block_size: DEFAULT_BLOCK_SIZE,
+    }
 }
 
 /// Monitor (output) mode.
@@ -33,8 +39,6 @@ pub enum Monitor {
     Stereo,
     /// `(M, M)`: audition the mono fold-down.
     Mono,
-    /// `(S, −S)`: audition what is added.
-    Side,
     /// `(L_in, R_in)` delayed by the latency: the input through the reference path, without
     /// widening or rotation. Used by the bypass (not a user setting).
     Reference,
@@ -65,9 +69,8 @@ impl Orientation {
 pub struct AutoParams {
     /// Width `w ∈ [0, 1]`; the width angle is `θ = (π/2)·w`.
     pub width: f64,
-    /// Level law `λ ∈ [0, 1]`: 0 keeps the mono fold-down level ("Club / Mono first"), 1 keeps
-    /// the stereo power ("Headphones / Streaming first"), ½ splits the difference ("Balanced",
-    /// the default, decision D28).
+    /// Level law `λ ∈ [0, 1]` (the editor's "Level anchor", D49): 0 keeps the mono fold-down
+    /// level, 1 keeps the stereo power, ½ splits the difference (the default, D28).
     pub level_law: f64,
     /// Common rotation `φ0` in degrees, `[−180, 180]`.
     pub mono_phase_deg: f64,

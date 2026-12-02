@@ -1,8 +1,8 @@
-//! The complete processor: the linear-phase engine, parameter smoothing, gains, source/monitor
+//! The complete processor: the linear-phase engine, parameter smoothing, gains, monitor
 //! selection, output gain, and structural changes with crossfades. Real-time safe: after
 //! [`Processor::new`] nothing allocates, locks or plans an FFT.
 //!
-//! Structural changes (new kernel set, source, monitor) are applied as *fades*:
+//! Structural changes (new kernel set, monitor) are applied as *fades*:
 //! * equal latency → a 20 ms equal-gain crossfade between the old and the new configuration;
 //! * different latency → fade out over 20 ms, swap and report the new latency, fade in over
 //!   20 ms.
@@ -15,7 +15,7 @@
 
 use crate::fir::{FirEngine, FirEngineConfig, FirKernelSet, Gains};
 use crate::law;
-use crate::params::{AutoParams, Monitor, SMOOTHING_SECONDS, Source};
+use crate::params::{AutoParams, Monitor, SMOOTHING_SECONDS};
 use crate::readout::ReadOuts;
 use crate::simd::Kernels;
 use crate::smoothing::LinearSmoother;
@@ -34,8 +34,8 @@ pub struct ProcessorConfig {
 }
 
 impl ProcessorConfig {
-    /// Configuration for `sample_rate` with the default block size, the longest kernel allowed
-    /// by the parameter ranges, and the preferred SIMD kernels.
+    /// Configuration for `sample_rate` with the default block size, the longest kernel the Low
+    /// reach range allows, and the preferred SIMD kernels.
     pub fn new(sample_rate: f64) -> Self {
         Self {
             sample_rate,
@@ -49,7 +49,6 @@ impl ProcessorConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Voice {
     slot: usize,
-    source: Source,
     monitor: Monitor,
 }
 
@@ -72,7 +71,6 @@ pub struct Processor {
     active: Voice,
     fade: Fade,
     pending_design: Option<Box<FirKernelSet>>,
-    pending_source: Option<Source>,
     pending_monitor: Option<Monitor>,
     retired: [Option<Box<FirKernelSet>>; RETIRED_CAP],
     params: AutoParams,
@@ -139,7 +137,6 @@ impl Processor {
         cfg: ProcessorConfig,
         initial: Box<FirKernelSet>,
         params: AutoParams,
-        source: Source,
         monitor: Monitor,
     ) -> Self {
         let mut fir = FirEngine::new(
@@ -156,14 +153,9 @@ impl Processor {
             fs: cfg.sample_rate,
             fir,
             fade_len: len as usize,
-            active: Voice {
-                slot: 0,
-                source,
-                monitor,
-            },
+            active: Voice { slot: 0, monitor },
             fade: Fade::None,
             pending_design: None,
-            pending_source: None,
             pending_monitor: None,
             retired: [None, None, None, None],
             params: p,
@@ -199,13 +191,6 @@ impl Processor {
     /// Current automatable parameter targets.
     pub fn params(&self) -> AutoParams {
         self.params
-    }
-
-    /// Requests a source change (applied with a crossfade).
-    pub fn set_source(&mut self, source: Source) {
-        if self.target_voice_source() != source {
-            self.pending_source = Some(source);
-        }
     }
 
     /// Requests a monitor change (applied with a crossfade).
@@ -253,11 +238,6 @@ impl Processor {
             .expect("active slot holds a kernel set")
     }
 
-    /// Current source.
-    pub fn source(&self) -> Source {
-        self.active.source
-    }
-
     /// Current monitor mode.
     pub fn monitor(&self) -> Monitor {
         self.active.monitor
@@ -265,10 +245,7 @@ impl Processor {
 
     /// Whether a structural fade is in progress or pending.
     pub fn is_transitioning(&self) -> bool {
-        self.fade != Fade::None
-            || self.pending_design.is_some()
-            || self.pending_source.is_some()
-            || self.pending_monitor.is_some()
+        self.fade != Fade::None || self.pending_design.is_some() || self.pending_monitor.is_some()
     }
 
     /// Closed-form read-outs for the current parameter targets and kernel set.
@@ -356,21 +333,13 @@ impl Processor {
         };
         let fir = &mut self.fir;
         let v = self.active;
-        fir.render(
-            v.slot,
-            v.source,
-            v.monitor,
-            &g,
-            &mut b.a_l[..len],
-            &mut b.a_r[..len],
-        );
+        fir.render(v.slot, v.monitor, &g, &mut b.a_l[..len], &mut b.a_r[..len]);
         let fl = self.fade_len as f64;
         match self.fade {
             Fade::None => {}
             Fade::Cross { to, pos } => {
                 fir.render(
                     to.slot,
-                    to.source,
                     to.monitor,
                     &g,
                     &mut b.b_l[..len],
@@ -441,15 +410,6 @@ impl Processor {
         }
     }
 
-    fn target_voice_source(&self) -> Source {
-        match self.fade {
-            Fade::Cross { to, .. } | Fade::Out { to, .. } => {
-                self.pending_source.unwrap_or(to.source)
-            }
-            _ => self.pending_source.unwrap_or(self.active.source),
-        }
-    }
-
     fn target_voice_monitor(&self) -> Monitor {
         match self.fade {
             Fade::Cross { to, .. } | Fade::Out { to, .. } => {
@@ -460,16 +420,10 @@ impl Processor {
     }
 
     fn start_pending_fade(&mut self) {
-        if self.pending_design.is_none()
-            && self.pending_source.is_none()
-            && self.pending_monitor.is_none()
-        {
+        if self.pending_design.is_none() && self.pending_monitor.is_none() {
             return;
         }
         let mut to = self.active;
-        if let Some(src) = self.pending_source.take() {
-            to.source = src;
-        }
         if let Some(mon) = self.pending_monitor.take() {
             to.monitor = mon;
         }

@@ -1,32 +1,30 @@
 //! Presets (decision D42).
 //!
-//! A preset holds the musical settings only: width, mono/stereo priority, phase rotation, swap
-//! sides, keep original stereo, output and the source. It never holds the accuracy settings
-//! ("Accurate down to", precision), the monitor mode, bypass or the editor size, so loading a
-//! preset never changes the latency.
+//! A preset holds the musical settings only: width, level anchor, phase rotation, swap sides,
+//! keep original stereo and output. It never holds Low reach, the Mono audition, bypass or the
+//! editor size, so loading a preset never changes the latency.
 //!
 //! Factory presets are built in and read-only. User presets are human-readable JSON files with
 //! a format version, one per preset, in `Documents\Zinc\Orthogon\Presets`; the file name is the
 //! preset name. Presets are read, written and applied by the editor (GUI thread), through the
 //! host like any other parameter change; nothing here runs on the audio thread.
 //!
-//! File format (keys and enum values are the frozen parameter and variant IDs):
+//! File format, version 1 (the keys are the frozen parameter IDs):
 //!
 //! ```json
 //! {
 //!   "format": "orthogon-preset",
 //!   "version": 1,
 //!   "name": "Club sub",
-//!   "params": { "width": 80.0, "level_law": 0.0, "orientation": "left-leads", … }
+//!   "params": { "width": 80.0, "level_anchor": 0.0, "swap_sides": false, … }
 //! }
 //! ```
 //!
 //! A missing parameter takes its default value and an unknown one is ignored, so presets from
-//! older and newer releases load (presets saved with the focus band of earlier builds load
-//! without it).
+//! newer releases load as far as they can.
 
-use crate::params::{OrientationChoice, OrthogonParams, SourceChoice};
-use nice_plug::prelude::{Enum, Param, ParamSetter};
+use crate::params::OrthogonParams;
+use nice_plug::prelude::{Param, ParamSetter};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
@@ -44,18 +42,16 @@ pub const EXTENSION: &str = "json";
 pub struct Musical {
     /// Width in percent.
     pub width: f32,
-    /// Level law λ (mono/stereo priority).
-    pub level_law: f32,
+    /// Level anchor (the level law λ, 0 = mono, 1 = stereo).
+    pub level_anchor: f32,
     /// Phase rotation in degrees.
-    pub mono_phase: f32,
+    pub phase_rotation: f32,
     /// Swap sides (right leads).
     pub swap_sides: bool,
     /// Keep original stereo.
-    pub keep_side: bool,
+    pub keep_stereo: bool,
     /// Output gain in dB.
     pub output_gain: f32,
-    /// Source.
-    pub source: SourceChoice,
 }
 
 impl Default for Musical {
@@ -63,12 +59,11 @@ impl Default for Musical {
     fn default() -> Self {
         Self {
             width: 100.0,
-            level_law: 0.5,
-            mono_phase: 0.0,
+            level_anchor: 0.5,
+            phase_rotation: 0.0,
             swap_sides: false,
-            keep_side: true,
+            keep_stereo: true,
             output_gain: 0.0,
-            source: SourceChoice::Mid,
         }
     }
 }
@@ -77,37 +72,27 @@ fn close(a: f32, b: f32) -> bool {
     (a - b).abs() <= 1e-3 * (1.0 + a.abs().max(b.abs()))
 }
 
-fn enum_id<T: Enum>(v: T) -> &'static str {
-    T::ids().map_or("", |ids| ids[v.to_index()])
-}
-
-fn enum_from_id<T: Enum>(id: &str) -> Option<T> {
-    T::ids()?.iter().position(|i| *i == id).map(T::from_index)
-}
-
 impl Musical {
     /// The current values of `params`.
     pub fn capture(params: &OrthogonParams) -> Self {
         Self {
             width: params.width.value(),
-            level_law: params.level_law.value(),
-            mono_phase: params.mono_phase.value(),
-            swap_sides: params.orientation.value() == OrientationChoice::RightLeads,
-            keep_side: params.keep_side.value(),
+            level_anchor: params.level_anchor.value(),
+            phase_rotation: params.phase_rotation.value(),
+            swap_sides: params.swap_sides.value(),
+            keep_stereo: params.keep_stereo.value(),
             output_gain: params.output_gain.value(),
-            source: params.source.value(),
         }
     }
 
     /// Whether two sets of settings are the same (floats within the parameters' step sizes).
     pub fn matches(&self, other: &Self) -> bool {
         close(self.width, other.width)
-            && close(self.level_law, other.level_law)
-            && close(self.mono_phase, other.mono_phase)
+            && close(self.level_anchor, other.level_anchor)
+            && close(self.phase_rotation, other.phase_rotation)
             && self.swap_sides == other.swap_sides
-            && self.keep_side == other.keep_side
+            && self.keep_stereo == other.keep_stereo
             && close(self.output_gain, other.output_gain)
-            && self.source == other.source
     }
 
     /// Sets the parameters that differ, each as one host gesture. GUI thread only.
@@ -123,20 +108,11 @@ impl Musical {
             }
         }
         set(setter, &params.width, self.width);
-        set(setter, &params.level_law, self.level_law);
-        set(setter, &params.mono_phase, self.mono_phase);
-        set(
-            setter,
-            &params.orientation,
-            if self.swap_sides {
-                OrientationChoice::RightLeads
-            } else {
-                OrientationChoice::LeftLeads
-            },
-        );
-        set(setter, &params.keep_side, self.keep_side);
+        set(setter, &params.level_anchor, self.level_anchor);
+        set(setter, &params.phase_rotation, self.phase_rotation);
+        set(setter, &params.swap_sides, self.swap_sides);
+        set(setter, &params.keep_stereo, self.keep_stereo);
         set(setter, &params.output_gain, self.output_gain);
-        set(setter, &params.source, self.source);
     }
 
     /// The preset file contents (pretty-printed JSON).
@@ -147,19 +123,16 @@ impl Musical {
             "name": name,
             "params": {
                 "width": self.width,
-                "level_law": self.level_law,
-                "mono_phase": self.mono_phase,
-                "orientation": enum_id(if self.swap_sides {
-                    OrientationChoice::RightLeads
-                } else {
-                    OrientationChoice::LeftLeads
-                }),
-                "keep_side": self.keep_side,
+                "level_anchor": self.level_anchor,
+                "phase_rotation": self.phase_rotation,
+                "swap_sides": self.swap_sides,
+                "keep_stereo": self.keep_stereo,
                 "output_gain": self.output_gain,
-                "source": enum_id(self.source),
             }
         });
-        serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+        serde_json::to_string_pretty(&v).unwrap_or_default()
+            + "
+"
     }
 
     /// Reads preset file contents. Missing or invalid values take their defaults; unknown keys
@@ -174,16 +147,13 @@ impl Musical {
         let d = Self::default();
         let num = |k: &str, def: f32| p.get(k).and_then(Value::as_f64).map_or(def, |x| x as f32);
         let flag = |k: &str, def: bool| p.get(k).and_then(Value::as_bool).unwrap_or(def);
-        let id = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("");
         Ok(Self {
             width: num("width", d.width).clamp(0.0, 100.0),
-            level_law: num("level_law", d.level_law).clamp(0.0, 1.0),
-            mono_phase: num("mono_phase", d.mono_phase).clamp(-180.0, 180.0),
-            swap_sides: enum_from_id::<OrientationChoice>(id("orientation"))
-                .map_or(d.swap_sides, |o| o == OrientationChoice::RightLeads),
-            keep_side: flag("keep_side", d.keep_side),
+            level_anchor: num("level_anchor", d.level_anchor).clamp(0.0, 1.0),
+            phase_rotation: num("phase_rotation", d.phase_rotation).clamp(-180.0, 180.0),
+            swap_sides: flag("swap_sides", d.swap_sides),
+            keep_stereo: flag("keep_stereo", d.keep_stereo),
             output_gain: num("output_gain", d.output_gain).clamp(-24.0, 12.0),
-            source: enum_from_id(id("source")).unwrap_or(d.source),
         })
     }
 }
@@ -215,7 +185,7 @@ pub fn factory() -> Vec<Preset> {
             "Wide, while the mono sum keeps its level: for club systems and other mono playback.",
             Musical {
                 width: 80.0,
-                level_law: 0.0,
+                level_anchor: 0.0,
                 ..d
             },
         ),
@@ -223,7 +193,7 @@ pub fn factory() -> Vec<Preset> {
             "Headphones wide",
             "Full width with a steady stereo loudness: for headphones and streaming.",
             Musical {
-                level_law: 1.0,
+                level_anchor: 1.0,
                 ..d
             },
         ),
@@ -242,8 +212,8 @@ pub fn factory() -> Vec<Preset> {
             "The original two-channel trick: one channel unchanged, the other phase-shifted by \
              90°.",
             Musical {
-                level_law: 1.0,
-                mono_phase: 45.0,
+                level_anchor: 1.0,
+                phase_rotation: 45.0,
                 ..d
             },
         ),
@@ -466,11 +436,11 @@ mod tests {
     #[test]
     fn missing_and_unknown_keys() {
         let text = r#"{"format":"orthogon-preset","version":7,"name":"x",
-            "params":{"width":42.0,"future":1,"source":"nonsense"}}"#;
+            "params":{"width":42.0,"future":1,"swap_sides":"nonsense"}}"#;
         let m = Musical::from_json(text).unwrap();
         assert_eq!(m.width, 42.0);
-        assert_eq!(m.source, SourceChoice::Mid);
-        assert_eq!(m.level_law, 0.5);
+        assert!(!m.swap_sides);
+        assert_eq!(m.level_anchor, 0.5);
         assert!(Musical::from_json(r#"{"format":"other"}"#).is_err());
         assert!(Musical::from_json("not json").is_err());
     }

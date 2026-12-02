@@ -9,7 +9,7 @@
 //! * [`design`] – filter design (Kaiser windows, Hilbert FIR);
 //! * [`fir`] – the linear-phase engine (partitioned convolution);
 //! * [`simd`] – portable SIMD kernels (`fearless_simd`, runtime dispatch by the library);
-//! * [`processor`] – smoothing, gains, source/monitor selection, crossfades;
+//! * [`processor`] – smoothing, gains, monitor selection, crossfades;
 //! * [`law`], [`readout`] – the widening law and the closed-form read-outs.
 
 pub mod design;
@@ -22,19 +22,14 @@ pub mod simd;
 pub mod smoothing;
 
 pub use fir::{FirDesignSpec, FirKernelSet};
-pub use params::{AutoParams, Monitor, Orientation, Source};
+pub use params::{AutoParams, Monitor, Orientation};
 pub use processor::{Processor, ProcessorConfig};
 pub use readout::ReadOuts;
 
-use design::{FirTolerance, HilbertDesign};
+use design::HilbertDesign;
 
-/// Longest FIR kernel the parameter ranges allow at `sample_rate`
-/// (accuracy edge 5 Hz, tolerance 0.01 dB). Engines are sized for it.
+/// Longest FIR kernel the Low reach range allows at `sample_rate` (5 Hz, 0.1 dB). Engines are
+/// sized for it.
 pub fn max_fir_length(sample_rate: f64) -> usize {
-    HilbertDesign::new(
-        sample_rate,
-        params::ACCURACY_EDGE_MIN_HZ,
-        FirTolerance::Db0p01,
-    )
-    .n
+    HilbertDesign::new(sample_rate, params::LOW_REACH_MIN_HZ, params::TOLERANCE).n
 }

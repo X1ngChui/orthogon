@@ -175,6 +175,10 @@ struct Shot {
     scale: f32,
     advanced: bool,
     preset_list: bool,
+    /// The Mono audition kept on.
+    mono: bool,
+    /// The pointer over the Level anchor, leaning 40 % towards mono.
+    anchor_hover: bool,
 }
 
 /// Renders the editor screenshots into `dir`.
@@ -186,7 +190,7 @@ pub fn run(dir: &Path) {
     let library = Library::new(&library_dir);
     let wide = Musical {
         width: 90.0,
-        level_law: 0.75,
+        level_anchor: 0.75,
         ..Musical::default()
     };
     library
@@ -199,24 +203,48 @@ pub fn run(dir: &Path) {
             scale: 1.0,
             advanced: false,
             preset_list: false,
+            mono: false,
+            anchor_hover: false,
         },
         Shot {
             name: "editor-200",
             scale: 2.0,
             advanced: false,
             preset_list: false,
+            mono: false,
+            anchor_hover: false,
         },
         Shot {
             name: "editor-advanced-100",
             scale: 1.0,
             advanced: true,
             preset_list: false,
+            mono: false,
+            anchor_hover: false,
         },
         Shot {
             name: "editor-presets-100",
             scale: 1.0,
             advanced: false,
             preset_list: true,
+            mono: false,
+            anchor_hover: false,
+        },
+        Shot {
+            name: "editor-mono-100",
+            scale: 1.0,
+            advanced: false,
+            preset_list: false,
+            mono: true,
+            anchor_hover: false,
+        },
+        Shot {
+            name: "editor-anchor-hover-100",
+            scale: 1.0,
+            advanced: false,
+            preset_list: false,
+            mono: false,
+            anchor_hover: true,
         },
     ];
     for shot in shots {
@@ -235,13 +263,43 @@ pub fn run(dir: &Path) {
         if shot.preset_list {
             ui.state_mut().open_preset_list();
         }
-        host.run_offline(1.5);
+        if shot.mono {
+            ui.state_mut().latch_mono_audition(true);
+        }
+        // Pointer input for the Level anchor shot: drag the handle from the centre to 40 %
+        // towards mono, release, and stay over it.
+        let anchor_events = |k: usize| {
+            let at = |x: f32| egui::pos2(x, 348.0);
+            let button = |x: f32, pressed: bool| egui::Event::PointerButton {
+                pos: at(x),
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            match k {
+                0 => vec![egui::Event::PointerMoved(at(273.0))],
+                1 => vec![button(273.0, true)],
+                2 => vec![egui::Event::PointerMoved(at(231.0))],
+                3 => vec![button(231.0, false)],
+                _ => vec![egui::Event::PointerMoved(at(231.0))],
+            }
+        };
+        // One frame first, so the audio side runs with the editor's audition from the start
+        // (its texture uploads are kept: later frames only update parts of the font atlas).
         let mut textures = HashMap::new();
+        let (first, _) = ui.frame(shot.scale, 1.0 / 60.0, Vec::new());
+        update_textures(&mut textures, &first.textures_delta);
+        host.run_offline(1.5);
         let mut last = None;
         // About 0.7 s of frames at 60 Hz, so the meters and the scope gain settle.
-        for _ in 0..42 {
+        for k in 0..42 {
             host.run_offline(1.0 / 60.0);
-            let (out, _) = ui.frame(shot.scale, 1.0 / 60.0, Vec::new());
+            let events = if shot.anchor_hover {
+                anchor_events(k)
+            } else {
+                Vec::new()
+            };
+            let (out, _) = ui.frame(shot.scale, 1.0 / 60.0, events);
             update_textures(&mut textures, &out.textures_delta);
             last = Some(out);
         }

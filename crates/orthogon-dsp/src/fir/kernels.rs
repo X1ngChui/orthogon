@@ -17,6 +17,15 @@ pub struct FirDesignSpec {
     pub block_size: usize,
 }
 
+impl FirDesignSpec {
+    /// Engine latency `D + B` in samples of a kernel set designed from this specification,
+    /// without designing it (cheap; the editor shows it live).
+    pub fn latency(&self) -> usize {
+        HilbertDesign::new(self.sample_rate, self.accuracy_edge_hz, self.tolerance).d
+            + self.block_size
+    }
+}
+
 /// Partitioned spectra of one kernel: row `p` holds `FFT([taps[pB..(p+1)B], 0…0]) / (2B)`.
 pub type PartitionedKernel = SplitRows;
 

@@ -8,7 +8,7 @@ Cost is measured with `cargo bench -p orthogon-dsp --bench dsp` (criterion, mean
 iterations of 4096 stereo frames, after a warm-up past the start-up) and collected by
 `orthogon-tools bench-report`. The CPU load is the processing time per frame times the sample
 rate, as a percentage of one core; "per channel" divides the stereo instance's load by two. Most
-of the work (the convolutions of the source) is shared between the channels, so the per-channel
+of the work (the convolutions of the input mid) is shared between the channels, so the per-channel
 figure is a bookkeeping convention, not a separable cost.
 
 #figure(
@@ -32,7 +32,7 @@ figure is a bookkeeping convention, not a separable cost.
 ) <tab:bench>
 
 At the default settings an instance costs well under 0.1 % of one core. The worst case allowed by
-the parameter ranges (192 kHz, $f_e = 5$ Hz, $delta = 0.01$ dB: a 139 k-tap kernel) with both
-convolutions active (phase rotation and a kept stereo input side) is dominated by the
-frequency-domain multiply-accumulate over 544 uniform partitions. Non-uniform partitioning would reduce it several-fold; following the project's
+the parameter range (192 kHz, Low reach $f_e = 5$ Hz at $delta = 0.1$ dB: a 94 k-tap kernel)
+with both convolutions active (phase rotation and a kept stereo input side) is dominated by the
+frequency-domain multiply-accumulate over 368 uniform partitions. Non-uniform partitioning would reduce it several-fold; following the project's
 preference for simple code, it is not used unless the measured cost becomes a problem in practice.

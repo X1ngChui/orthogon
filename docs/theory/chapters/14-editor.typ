@@ -11,16 +11,19 @@ automation gesture, so the host records and undoes it like any other parameter c
 The editor is one fixed canvas of $680 times 448$ points:
 
 - *Top bar:* the product mark, the preset browser (previous, next, list, save and a menu with
-  save as, rename, delete and the preset folder), the latency in milliseconds, which reads
-  "Updating…" while a change is being applied, and a gear menu with the editor size.
+  save as, rename, delete and the preset folder), an amber "Monitoring: Mono" label while the
+  Mono audition is on, the latency in milliseconds, which reads "Updating…" while a change is
+  being applied, and a gear menu with the editor size.
 - *Stereo image:* the quadrature scope and the correlation meter; below them Width and the
-  "Mono priority ↔ Stereo priority" slider (the level law, with a centre detent at Balanced and
-  plain-language values: "Mono first", "Mono 40 %", "Balanced", …).
-- *Output:* meters for left, right and the mono sum; below them the output level and the
-  monitor (Stereo, Mono, Side).
+  "Level anchor" slider (the level law $lambda$) between the labels Mono and Stereo. It has a
+  centre detent, marked by a small tick, and while the handle sits on it, by marks above and
+  below the handle. Its value appears only while it is hovered or dragged ("Centre",
+  "Mono 40 %", "Stereo").
+- *Output:* the Mono audition button and meters for left, right and the mono sum; below them
+  the output level.
 - *Advanced drawer:* it covers the controls row while open, so the scope and meters stay
-  visible, and holds Swap sides, Keep original stereo, Source, Phase rotation, Accurate down to
-  and Precision.
+  visible. Three groups: *Input* (Keep original stereo), *Image* (Swap sides, Phase rotation) and
+  *Quality* (Low reach, with the latency it gives next to it, updated while it changes).
 - *Status bar:* hover help, Advanced and Bypass.
 
 #decision[The canvas is enlarged as a whole by a UI scale of 75–250 % on top of the display scale
@@ -71,9 +74,9 @@ With the quadrature law and a mono source the correlation is $cos theta >= 0$
 
 == Presets <sec:presets>
 
-A preset holds the musical settings only: width, level law, phase rotation, swap sides, keep
-original stereo, output and source. It never holds the accuracy settings, the monitor, bypass or
-the editor size, so loading a preset never changes the latency. Loading applies each changed
+A preset holds the musical settings only: width, level anchor, phase rotation, swap sides, keep
+original stereo and output. It never holds Low reach, the Mono audition, bypass or the editor size,
+so loading a preset never changes the latency. Loading applies each changed
 parameter as one host gesture; an asterisk marks settings changed since the preset was loaded,
 and the preset in use is saved with the project.
 
@@ -82,31 +85,34 @@ and the preset in use is saved with the project.
     columns: (auto, auto, auto, 1fr),
     align: (left, right, left, left),
     table.hline(),
-    [Factory preset], [Width], [Level law], [Description shown in the editor],
+    [Factory preset], [Width], [Level anchor], [Description shown in the editor],
     table.hline(stroke: 0.5pt),
-    [Default], [100 %], [Balanced], [Full width with the level difference split evenly between mono and stereo playback.],
-    [Club sub], [80 %], [Mono first], [Wide, while the mono sum keeps its level: for club systems and other mono playback.],
-    [Headphones wide], [100 %], [Stereo first], [Full width with a steady stereo loudness: for headphones and streaming.],
-    [Gentle], [50 %], [Balanced], [Half width, for a noticeable but moderate spread.],
-    [Subtle], [30 %], [Balanced], [A hint of width, for full mixes or bass that is already stereo.],
-    [Classic quadrature], [100 %], [Stereo first], [The original two-channel trick: one channel unchanged, the other phase-shifted by 90° (phase rotation 45°, @cor:classic).],
+    [Default], [100 %], [Centre], [Full width with the level difference split evenly between mono and stereo playback.],
+    [Club sub], [80 %], [Mono], [Wide, while the mono sum keeps its level: for club systems and other mono playback.],
+    [Headphones wide], [100 %], [Stereo], [Full width with a steady stereo loudness: for headphones and streaming.],
+    [Gentle], [50 %], [Centre], [Half width, for a noticeable but moderate spread.],
+    [Subtle], [30 %], [Centre], [A hint of width, for full mixes or bass that is already stereo.],
+    [Classic quadrature], [100 %], [Stereo], [The original two-channel trick: one channel unchanged, the other phase-shifted by 90° (phase rotation 45°, @cor:classic).],
     table.hline(),
   ),
   caption: [Factory presets (read-only). All other settings are at their defaults.],
 ) <tab:presets>
 
 User presets are human-readable JSON files, one per preset, in `Documents\Zinc\Orthogon\Presets`:
-a format tag, a format version, the name, and the values under the frozen parameter and variant
-IDs. A missing value takes its default and an unknown one is ignored, so presets from older and
-newer releases load. Files are read and written by the editor, never by the audio thread; every
+a format tag, a format version (1), the name, and the values under the frozen parameter IDs. A
+missing value takes its default and an unknown one is ignored, so presets from newer releases
+load as far as they can. Files are read and written by the editor, never by the audio thread; every
 access is confined to the preset folder, whatever name a saved project refers to. The host's own
 presets (the whole plug-in state) work alongside.
 
-== Monitor safety
+== Mono audition
 
-Mono and Side are listening aids: while one is on, the Output section has an amber outline and
-its header reads "Monitoring: Mono" or "Monitoring: Side". They are not restored when a project
-is loaded (@sec:host).
+#decision[Listening to the mono fold-down is an editor action, not a parameter (D50). Pressing and
+holding the Mono button plays the mono sum while it is held. A click (shorter than 0.3 s) keeps
+it on, and a second click releases it. While it is on, the Output section has an amber outline and
+the top bar reads "Monitoring: Mono". The audition is not automatable, not a host parameter and
+never saved with the project or in a preset, and it ends when the editor closes, so a project
+always opens, and the plug-in always plays, the normal output unless the audition is visibly on.]
 
 == Tests <sec:editor-tests>
 
@@ -117,8 +123,13 @@ The editor runs headless in the test suite, with the real parameter objects:
   outside the canvas, no two texts overlap, and every text lies inside one layout region;
 - mouse and keyboard input reach the parameters and the preset files (preset browser, slider
   detent, knob drag, advanced settings, save-as dialog);
+- the Level anchor shows its value only while hovered or dragged;
+- the Mono audition sounds while held, stays on after a click, is released by a second click and
+  ends when the editor closes;
 - the help bar is empty unless a control is hovered;
-- the engine reports "updating" while a structural change is applied, and stops afterwards;
+- Low reach shows the latency it gives while it changes, and the applied latency agrees;
+- the engine reports "updating" while a structural change is applied, and stops afterwards; a
+  Low reach drag is designed once, for the value it settles on, and the latency changes once;
 - the scope draws a circle, an ellipse with axis ratio $tan(theta\/2)$ and a line for a pure tone
   at 100 %, 50 % and 0 % width, and left-only content on the upper-left diagonal.
 

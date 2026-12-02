@@ -1,10 +1,9 @@
 //! Host-visible parameters (design document, table "Parameters").
 //!
-//! The string IDs (`#[id = "…"]`) and the enum variant IDs are what hosts store in projects and
-//! automation; the VST3 parameter numbers are hashes of them. They are frozen by the test
-//! `tests/frozen_ids.rs` and must never change once released: add new parameters with new IDs,
-//! and use the state migration (`state.rs`) to map old values. The IDs of removed parameters
-//! ([`RESERVED_IDS`]) and enum variants are reserved and never reused.
+//! The string IDs (`#[id = "…"]`) are what hosts store in projects and automation; the VST3
+//! parameter numbers are hashes of them. They describe the final parameter set and are frozen
+//! from the first release on (`tests/frozen_ids.rs`): add new parameters with new IDs, and use
+//! the saved-state versioning (`state.rs`) to map old values.
 //!
 //! Naming rule (decision D45): every parameter has a user-friendly display name (what the host
 //! lists for automation) and a one-sentence plain-language description ([`description`]), used
@@ -12,83 +11,11 @@
 
 use crate::state;
 use nice_plug::prelude::*;
-use orthogon_dsp::design::FirTolerance;
 use orthogon_dsp::params as dsp;
-use orthogon_dsp::{AutoParams, FirDesignSpec, Monitor, Orientation, Source};
+use orthogon_dsp::{AutoParams, FirDesignSpec, Monitor, Orientation};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock};
-
-/// IDs of removed parameters (zero-latency engine D46, focus band D47): reserved forever.
-pub const RESERVED_IDS: [&str; 10] = [
-    "engine",
-    "iir_edge",
-    "iir_auto_order",
-    "iir_order",
-    "focus",
-    "focus_low_on",
-    "focus_low",
-    "focus_high_on",
-    "focus_high",
-    "focus_slope",
-];
-
-/// Orientation choice, shown as the switch "Swap sides" (on = right leads).
-#[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OrientationChoice {
-    #[id = "left-leads"]
-    #[name = "Off"]
-    LeftLeads,
-    #[id = "right-leads"]
-    #[name = "On"]
-    RightLeads,
-}
-
-/// FIR tolerance choice, shown as "Precision" (1, 0.5, 0.1, 0.01 dB).
-#[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToleranceChoice {
-    #[id = "1db"]
-    #[name = "Low"]
-    Db1,
-    #[id = "0.5db"]
-    #[name = "Normal"]
-    Db0p5,
-    #[id = "0.1db"]
-    #[name = "High"]
-    Db0p1,
-    #[id = "0.01db"]
-    #[name = "Highest"]
-    Db0p01,
-}
-
-/// Source choice ("Both" is the mid of the two input channels).
-#[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SourceChoice {
-    #[id = "mid"]
-    #[name = "Both"]
-    Mid,
-    #[id = "left"]
-    #[name = "Left"]
-    Left,
-    #[id = "right"]
-    #[name = "Right"]
-    Right,
-}
-
-/// Monitor choice. Mono and Side are listening aids and are reset to Stereo when a state is
-/// loaded. The variant ID `reference` (Phase match, removed with D46) is reserved.
-#[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MonitorChoice {
-    #[id = "stereo"]
-    #[name = "Stereo"]
-    Stereo,
-    #[id = "mono"]
-    #[name = "Mono"]
-    Mono,
-    #[id = "side"]
-    #[name = "Side"]
-    Side,
-}
 
 /// Which preset the current settings came from (saved with the project, so the preset browser
 /// shows it after reloading).
@@ -125,26 +52,18 @@ pub struct OrthogonParams {
 
     #[id = "width"]
     pub width: FloatParam,
-    #[id = "level_law"]
-    pub level_law: FloatParam,
-    #[id = "mono_phase"]
-    pub mono_phase: FloatParam,
-    #[id = "orientation"]
-    pub orientation: EnumParam<OrientationChoice>,
-    #[id = "keep_side"]
-    pub keep_side: BoolParam,
+    #[id = "level_anchor"]
+    pub level_anchor: FloatParam,
+    #[id = "phase_rotation"]
+    pub phase_rotation: FloatParam,
+    #[id = "swap_sides"]
+    pub swap_sides: BoolParam,
+    #[id = "keep_stereo"]
+    pub keep_stereo: BoolParam,
     #[id = "output_gain"]
     pub output_gain: FloatParam,
-
-    #[id = "fir_edge"]
-    pub fir_edge: FloatParam,
-    #[id = "fir_tolerance"]
-    pub fir_tolerance: EnumParam<ToleranceChoice>,
-    #[id = "source"]
-    pub source: EnumParam<SourceChoice>,
-    #[id = "monitor"]
-    pub monitor: EnumParam<MonitorChoice>,
-
+    #[id = "low_reach"]
+    pub low_reach: FloatParam,
     #[id = "bypass"]
     pub bypass: BoolParam,
 }
@@ -157,48 +76,35 @@ pub const UI_SCALE_MIN: u32 = 75;
 pub const UI_SCALE_MAX: u32 = 250;
 
 /// One-sentence plain-language description of every parameter, by ID (naming rule, D45).
-pub const DESCRIPTIONS: [(&str, &str); 11] = [
+pub const DESCRIPTIONS: [(&str, &str); 8] = [
     (
         "width",
         "How wide the low end is spread, from mono (0 %) to the full effect (100 %); the mono \
          sum never cancels.",
     ),
     (
-        "level_law",
-        "Where the level difference between mono and stereo playback goes: keep the mono level \
-         steady, keep the stereo loudness steady, or split it.",
+        "level_anchor",
+        "Choose which playback keeps its original level as the width increases: mono (club and \
+         phone playback) or stereo (headphones). In the middle, both share the difference.",
     ),
     (
-        "mono_phase",
+        "phase_rotation",
         "Turns the phase of both channels together, to line the low end up with other tracks; \
          it does not change the width.",
     ),
     (
-        "orientation",
+        "swap_sides",
         "Mirrors the stereo image: the other channel leads.",
     ),
     (
-        "keep_side",
+        "keep_stereo",
         "For stereo input: keeps the track's own stereo content and adds the widening on top.",
     ),
     ("output_gain", "Output level."),
     (
-        "fir_edge",
-        "The lowest frequency that is widened accurately; below it the effect fades out, and \
-         lower values add latency.",
-    ),
-    (
-        "fir_tolerance",
-        "How precisely the widening is computed; higher precision adds latency.",
-    ),
-    (
-        "source",
-        "Which input is widened: both channels together, only the left or only the right.",
-    ),
-    (
-        "monitor",
-        "Listen to the normal output, the mono sum, or only what the widening adds; Mono and \
-         Side return to Stereo when the project is loaded.",
+        "low_reach",
+        "How far down the widening fully reaches. Lower values widen deeper bass accurately but \
+         add latency; the host compensates it automatically.",
     ),
     (
         "bypass",
@@ -211,32 +117,27 @@ pub fn description(id: &str) -> &'static str {
     DESCRIPTIONS.iter().find(|d| d.0 == id).map_or("", |d| d.1)
 }
 
-/// Plain-language text for a level-law position: "Balanced" at the centre, "Mono first" /
-/// "Stereo first" at the ends, otherwise how far it leans ("Mono 40 %").
-pub fn level_law_text(v: f32) -> String {
+/// Plain-language text for a Level anchor position (the level law λ): "Centre" in the middle,
+/// "Mono" / "Stereo" at the ends, otherwise how far it leans ("Mono 40 %").
+pub fn level_anchor_text(v: f32) -> String {
     let lean = ((v - 0.5).abs() * 200.0).round();
     if lean < 1.0 {
-        "Balanced".into()
+        "Centre".into()
     } else if lean >= 100.0 {
-        if v < 0.5 {
-            "Mono first"
-        } else {
-            "Stereo first"
-        }
-        .into()
+        if v < 0.5 { "Mono" } else { "Stereo" }.into()
     } else {
         format!("{} {lean:.0} %", if v < 0.5 { "Mono" } else { "Stereo" })
     }
 }
 
-/// Inverse of [`level_law_text`] (also accepts a plain number in 0–1).
-pub fn level_law_from_text(s: &str) -> Option<f32> {
+/// Inverse of [`level_anchor_text`]; also accepts "Center" and a plain number in 0–1.
+pub fn level_anchor_from_text(s: &str) -> Option<f32> {
     let s = s.trim();
     let lower = s.to_ascii_lowercase();
     match lower.as_str() {
-        "balanced" => return Some(0.5),
-        "mono first" => return Some(0.0),
-        "stereo first" => return Some(1.0),
+        "centre" | "center" => return Some(0.5),
+        "mono" => return Some(0.0),
+        "stereo" => return Some(1.0),
         _ => {}
     }
     let number = |t: &str| t.trim().trim_end_matches('%').trim().parse::<f32>().ok();
@@ -250,7 +151,7 @@ pub fn level_law_from_text(s: &str) -> Option<f32> {
 }
 
 /// Frequency text: one decimal below 10 Hz, none above.
-fn hz_text(v: f32) -> String {
+pub fn hz_text(v: f32) -> String {
     if v < 9.95 {
         format!("{v:.1}")
     } else {
@@ -275,15 +176,15 @@ impl Default for OrthogonParams {
             .with_unit(" %")
             .with_step_size(0.1)
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
-            level_law: FloatParam::new(
-                "Mono/stereo priority",
+            level_anchor: FloatParam::new(
+                "Level anchor",
                 dsp::LEVEL_LAW_DEFAULT as f32,
                 FloatRange::Linear { min: 0.0, max: 1.0 },
             )
             .with_step_size(0.005)
-            .with_value_to_string(Arc::new(level_law_text))
-            .with_string_to_value(Arc::new(level_law_from_text)),
-            mono_phase: FloatParam::new(
+            .with_value_to_string(Arc::new(level_anchor_text))
+            .with_string_to_value(Arc::new(level_anchor_from_text)),
+            phase_rotation: FloatParam::new(
                 "Phase rotation",
                 0.0,
                 FloatRange::Linear {
@@ -294,8 +195,8 @@ impl Default for OrthogonParams {
             .with_unit("°")
             .with_step_size(0.1)
             .with_value_to_string(formatters::v2s_f32_rounded(0)),
-            orientation: EnumParam::new("Swap sides", OrientationChoice::LeftLeads),
-            keep_side: BoolParam::new("Keep original stereo", true),
+            swap_sides: BoolParam::new("Swap sides", false),
+            keep_stereo: BoolParam::new("Keep original stereo", true),
             output_gain: FloatParam::new(
                 "Output",
                 0.0,
@@ -307,12 +208,12 @@ impl Default for OrthogonParams {
             .with_unit(" dB")
             .with_step_size(0.1)
             .with_value_to_string(formatters::v2s_f32_rounded(1)),
-            fir_edge: FloatParam::new(
-                "Accurate down to",
-                dsp::ACCURACY_EDGE_DEFAULT_HZ as f32,
+            low_reach: FloatParam::new(
+                "Low reach",
+                dsp::LOW_REACH_DEFAULT_HZ as f32,
                 FloatRange::Skewed {
-                    min: dsp::ACCURACY_EDGE_MIN_HZ as f32,
-                    max: dsp::ACCURACY_EDGE_MAX_HZ as f32,
+                    min: dsp::LOW_REACH_MIN_HZ as f32,
+                    max: dsp::LOW_REACH_MAX_HZ as f32,
                     factor: FloatRange::skew_factor(-1.0),
                 },
             )
@@ -320,9 +221,6 @@ impl Default for OrthogonParams {
             .with_step_size(0.1)
             .with_value_to_string(Arc::new(hz_text))
             .non_automatable(),
-            fir_tolerance: EnumParam::new("Precision", ToleranceChoice::Db0p1).non_automatable(),
-            source: EnumParam::new("Source", SourceChoice::Mid).non_automatable(),
-            monitor: EnumParam::new("Monitor", MonitorChoice::Stereo).non_automatable(),
             bypass: BoolParam::new("Bypass", false)
                 .with_value_to_string(formatters::v2s_bool_bypass())
                 .with_string_to_value(formatters::s2v_bool_bypass())
@@ -336,16 +234,13 @@ impl Default for OrthogonParams {
 pub struct Settings {
     /// Automatable parameters.
     pub auto: AutoParams,
-    /// Source.
-    pub source: Source,
-    /// Monitor mode.
+    /// Monitor mode: not a parameter, set by the plug-in from the editor's Mono audition
+    /// (decision D50); always Stereo in [`OrthogonParams::settings`].
     pub monitor: Monitor,
     /// Host or user bypass (latency-compensated, see `engine.rs`).
     pub bypass: bool,
-    /// Accuracy edge in Hz.
-    pub fir_edge_hz: f64,
-    /// FIR tolerance.
-    pub fir_tolerance: FirTolerance,
+    /// Low reach (the accuracy edge) in Hz.
+    pub low_reach_hz: f64,
 }
 
 impl Default for Settings {
@@ -355,14 +250,9 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Kernel set for these settings.
+    /// Kernel set for these settings (the tolerance is fixed, D51).
     pub fn design_spec(&self, sample_rate: f64) -> FirDesignSpec {
-        FirDesignSpec {
-            sample_rate,
-            accuracy_edge_hz: self.fir_edge_hz,
-            tolerance: self.fir_tolerance,
-            block_size: dsp::DEFAULT_BLOCK_SIZE,
-        }
+        dsp::design_spec(sample_rate, self.low_reach_hz)
     }
 }
 
@@ -372,33 +262,19 @@ impl OrthogonParams {
         Settings {
             auto: AutoParams {
                 width: f64::from(self.width.value()) / 100.0,
-                level_law: f64::from(self.level_law.value()),
-                mono_phase_deg: f64::from(self.mono_phase.value()),
-                orientation: match self.orientation.value() {
-                    OrientationChoice::LeftLeads => Orientation::LeftLeads,
-                    OrientationChoice::RightLeads => Orientation::RightLeads,
+                level_law: f64::from(self.level_anchor.value()),
+                mono_phase_deg: f64::from(self.phase_rotation.value()),
+                orientation: if self.swap_sides.value() {
+                    Orientation::RightLeads
+                } else {
+                    Orientation::LeftLeads
                 },
-                keep_input_side: self.keep_side.value(),
+                keep_input_side: self.keep_stereo.value(),
                 output_gain_db: f64::from(self.output_gain.value()),
             },
-            source: match self.source.value() {
-                SourceChoice::Mid => Source::Mid,
-                SourceChoice::Left => Source::Left,
-                SourceChoice::Right => Source::Right,
-            },
-            monitor: match self.monitor.value() {
-                MonitorChoice::Stereo => Monitor::Stereo,
-                MonitorChoice::Mono => Monitor::Mono,
-                MonitorChoice::Side => Monitor::Side,
-            },
+            monitor: Monitor::Stereo,
             bypass: self.bypass.value(),
-            fir_edge_hz: f64::from(self.fir_edge.value()),
-            fir_tolerance: match self.fir_tolerance.value() {
-                ToleranceChoice::Db1 => FirTolerance::Db1,
-                ToleranceChoice::Db0p5 => FirTolerance::Db0p5,
-                ToleranceChoice::Db0p1 => FirTolerance::Db0p1,
-                ToleranceChoice::Db0p01 => FirTolerance::Db0p01,
-            },
+            low_reach_hz: f64::from(self.low_reach.value()),
         }
     }
 

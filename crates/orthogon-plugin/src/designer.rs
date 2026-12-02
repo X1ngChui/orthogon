@@ -70,6 +70,11 @@ impl Designer {
         true
     }
 
+    /// Number of requests queued so far.
+    pub fn requests(&self) -> u64 {
+        self.sent
+    }
+
     /// Takes a finished design, if any. Real-time safe.
     pub fn poll(&mut self) -> Option<Box<FirKernelSet>> {
         self.results.pop().ok()

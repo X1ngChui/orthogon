@@ -66,6 +66,14 @@ increase $c$ by $10^(-4)$ and repeat.
   reported latency adds the block length $B$ (@sec:upols).],
 ) <tab:fir>
 
+#decision[The plug-in fixes the tolerance at $delta = 0.1$ dB; its one structural control, "Low
+reach", sets $f_e$ continuously from 5 to 60 Hz (default 20 Hz: 66.5 ms at 48 kHz). At equal
+latency, $0.1$ dB gives the lowest frequency above which the realised amplitude stays within
+$0.5$ dB and within 1 dB of 1, at every latency compared (40, 66.5 and 125 ms at 48 kHz): within
+1 dB down to 12.6, 7.1 and 3.6 Hz, against 16.9, 9.5 and 4.8 Hz at $0.5$ dB and 16.8, 9.4 and
+4.8 Hz at $0.01$ dB. A looser tolerance moves only the $-3$ dB point lower, by letting the ripple
+above $f_e$ grow to the tolerance. (The DSP core keeps all four calibrated tolerances.)]
+
 === Effect of amplitude error
 
 Replacing $cal(H)$ by $cal(H)_N$ scales $g_S$ by $A(omega)$: the effective width
@@ -149,12 +157,10 @@ outputs are $sum_m g_p [m] x[t - m]$ for $t in [(k - p)B, (k - p + 1)B)$, i.e. t
 taps $[p B, (p+1) B)$ to $(g * x)[t + p B]$; summing over $p$ gives $g * x$ on block $k$.]
 
 *Shared delay lines.* The input spectra $X_k$ are kept in a frequency-domain delay line (FDL),
-one row per block, sized for the longest kernel allowed at the sample rate
-($f_e = 5$ Hz, $delta = 0.01$ dB). Every kernel and every parameter set reads the same FDL, so
-the forward transform is computed once per block. The engine keeps two FDLs, for the input mid
-$M_"in"$ and the input side $S_"in"$; a source of Left ($M_"in" + S_"in"$) or Right
-($M_"in" - S_"in"$) is formed inside the multiply-accumulate by linearity, so changing the
-source needs no new history.
+one row per block, sized for the longest kernel allowed at the sample rate (the lowest Low reach,
+$f_e = 5$ Hz, at the fixed tolerance $delta = 0.1$ dB). Every kernel and every parameter set reads
+the same FDL, so the forward transform is computed once per block. The engine keeps two FDLs, for
+the input mid $M_"in"$ (the source $x$) and the input side $S_"in"$.
 
 *Latency.* The output of block $k$ is available once block $k$ has been read, and is emitted
 during block $k + 1$: the convolution path has a delay of exactly $B$ samples, and the mid path

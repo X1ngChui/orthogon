@@ -9,7 +9,8 @@ Parameters: width angle $theta in [0, pi\/2]$; level law $lambda in [0, 1]$; com
 $phi_0 in (-pi, pi]$; orientation $sigma in {+1, -1}$; keep-input-side gain $kappa in [0, 1]$;
 and a reference all-pass $cal(P)_"ref"$. With the gains
 $ g_M = cos^lambda (theta\/2), quad g_S = g_M tan(theta\/2), $ <eq:gains>
-the processor maps a source $x$ and the input side $S_"in"$ to
+the processor maps a source $x$ (in Orthogon always the input mid, $x = M_"in"$) and the input
+side $S_"in"$ to
 $ M = g_M cal(R)_(phi_0) cal(P)_"ref" x, quad
   S = sigma g_S cal(R)_(phi_0) cal(P)_"ref" cal(H) x + kappa cal(R)_(phi_0) cal(P)_"ref" S_"in", $ <eq:law>
 and outputs $L = M + S$, $R = M - S$.
@@ -75,19 +76,20 @@ mono level and stereo power; $lambda$ only distributes it (@fig:levels):
     table.hline(),
     [], [$lambda$], [mono at $theta = 90 degree$], [stereo power at $theta = 90 degree$],
     table.hline(stroke: 0.5pt),
-    [Mono first], [$0$], [$0$ dB], [$+3.01$ dB],
-    [Balanced (default)], [$1\/2$], [$-1.51$ dB], [$+1.51$ dB],
-    [Stereo first], [$1$], [$-3.01$ dB], [$0$ dB],
+    [Mono], [$0$], [$0$ dB], [$+3.01$ dB],
+    [Centre (default)], [$1\/2$], [$-1.51$ dB], [$+1.51$ dB],
+    [Stereo], [$1$], [$-3.01$ dB], [$0$ dB],
     table.hline(),
   ),
-  caption: [Level-law positions: the ends and the centre of the editor's "Mono priority ↔
-  Stereo priority" slider.],
+  caption: [Level-law positions: the ends and the centre of the editor's "Level anchor" slider
+  (Mono ↔ Stereo). In between, its read-out names the lean, e.g. "Mono 40 %" for $lambda = 0.3$.],
 ) <tab:levels>
 
-#decision[The default level law is $lambda = 1\/2$ ("Balanced"): at full width the mono fold-down
+#decision[The level law is the editor's "Level anchor": which playback keeps its original level as
+the width increases. The default is the centre, $lambda = 1\/2$: at full width the mono fold-down
 is $1.51$ dB quieter and the stereo power $1.51$ dB louder, the same split as the $-4.5$ dB pan
-law. $lambda = 0$ ("Mono first") keeps the low end constant on mono club systems and, at low
-frequencies, on loudspeakers, which hear mostly the fold-down. $lambda = 1$ ("Stereo first")
+law. $lambda = 0$ (anchor at Mono) keeps the low end constant on mono club systems and, at low
+frequencies, on loudspeakers, which hear mostly the fold-down. $lambda = 1$ (anchor at Stereo)
 keeps the level constant on headphones and in stereo loudness measurements. The output meters
 show the left, right and mono-sum levels, so the trade-off stays visible. No perceptual
 compensation term is added: any perceptual weighting would depend on the playback system. (The

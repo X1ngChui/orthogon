@@ -9,12 +9,21 @@
 //! Bypass is latency-compensated: it crossfades (20 ms) to the reference path, a pure delay by
 //! the reported latency, with the output gain ramped to 0 dB. The bypassed signal is the input,
 //! time-aligned with the rest of the mix, and the latency never changes.
+//!
+//! Low reach is structural (decision D51): a new value needs a new kernel set, designed by the
+//! worker thread and applied with the processor's crossfade or fade-out/in. While the knob is
+//! dragged the value changes on every frame, so a change is only acted on once the value has
+//! been unchanged for [`SETTLE_S`]: only the settled value is designed, a finished design that
+//! is no longer wanted is discarded, and the latency (reported to the host) changes once.
 
 use crate::designer::Designer;
 use crate::params::Settings;
 use crate::telemetry::Status;
 use crate::transport::{ResetCause, TransportInfo, TransportWatch};
 use orthogon_dsp::{FirDesignSpec, FirKernelSet, Monitor, Processor, ProcessorConfig, ReadOuts};
+
+/// How long a structural value must stay unchanged before it is designed, in seconds.
+pub const SETTLE_S: f64 = 0.25;
 
 /// See the module documentation.
 #[derive(Debug)]
@@ -24,6 +33,11 @@ pub struct Engine {
     designer: Designer,
     /// Newest kernel set requested (or installed initially).
     wanted: FirDesignSpec,
+    /// A changed specification that has not settled yet, and for how many samples it has been
+    /// unchanged.
+    pending: Option<(FirDesignSpec, usize)>,
+    /// Samples a change must stay unchanged before it is requested.
+    settle: usize,
     /// `wanted` could not be queued yet (queue full).
     unsent: bool,
     transport: TransportWatch,
@@ -37,18 +51,14 @@ impl Engine {
         let wanted = settings.design_spec(sample_rate);
         let set = Box::new(FirKernelSet::design(&wanted));
         let (auto, monitor) = effective(settings);
-        let processor = Processor::new(
-            ProcessorConfig::new(sample_rate),
-            set,
-            auto,
-            settings.source,
-            monitor,
-        );
+        let processor = Processor::new(ProcessorConfig::new(sample_rate), set, auto, monitor);
         Self {
             sample_rate,
             processor,
             designer: Designer::spawn(),
             wanted,
+            pending: None,
+            settle: (SETTLE_S * sample_rate).round() as usize,
             unsent: false,
             transport: TransportWatch::default(),
             last_reset: None,
@@ -74,9 +84,13 @@ impl Engine {
             self.last_reset = Some(cause);
         }
         while let Some(set) = self.designer.poll() {
-            self.processor.submit(set);
+            if set.spec == self.wanted {
+                self.processor.submit(set);
+            } else if let Err(stale) = self.designer.retire(set) {
+                drop(stale);
+            }
         }
-        self.apply(settings);
+        self.apply(settings, left.len());
         self.processor.process_f32_in_place(left, right);
         while let Some(old) = self.processor.take_retired() {
             if let Err(old) = self.designer.retire(old) {
@@ -113,7 +127,8 @@ impl Engine {
     pub fn status(&self) -> Status {
         Status {
             readouts: self.processor.readouts(),
-            updating: self.unsent
+            updating: self.pending.is_some()
+                || self.unsent
                 || self.processor.is_transitioning()
                 || self.processor.active_set().spec != self.wanted,
             sample_rate: self.sample_rate,
@@ -131,17 +146,33 @@ impl Engine {
         self.designer.wait_idle();
     }
 
-    fn apply(&mut self, settings: &Settings) {
+    /// Number of kernel sets requested from the designer so far (tests).
+    pub fn design_requests(&self) -> u64 {
+        self.designer.requests()
+    }
+
+    /// Applies `settings` to the next `frames` samples.
+    fn apply(&mut self, settings: &Settings, frames: usize) {
         let (auto, monitor) = effective(settings);
         self.processor.set_params(auto);
-        self.processor.set_source(settings.source);
         self.processor.set_monitor(monitor);
         let spec = settings.design_spec(self.sample_rate);
-        if spec != self.wanted {
-            self.wanted = spec;
+        self.pending = if spec == self.wanted {
+            None
+        } else {
+            match self.pending {
+                Some((p, age)) if p == spec => Some((p, age + frames)),
+                _ => Some((spec, frames)),
+            }
+        };
+        if let Some((p, age)) = self.pending
+            && age >= self.settle
+        {
+            self.wanted = p;
+            self.pending = None;
             self.unsent = true;
         }
-        if self.unsent && self.designer.request(spec) {
+        if self.unsent && self.designer.request(self.wanted) {
             self.unsent = false;
         }
     }

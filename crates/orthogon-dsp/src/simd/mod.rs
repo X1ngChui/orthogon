@@ -80,26 +80,6 @@ impl Kernels {
         assert!(h_re.len() == n && h_im.len() == n);
         dispatch!(self.level, simd => cmac_impl(simd, acc_re, acc_im, x_re, x_im, h_re, h_im));
     }
-
-    /// `acc += (x1 + sign·x2) · h` (same contract as [`Kernels::cmac`]).
-    #[inline]
-    pub fn cmac2(
-        &self,
-        acc_re: &mut [f64],
-        acc_im: &mut [f64],
-        x1_re: &[f64],
-        x1_im: &[f64],
-        x2_re: &[f64],
-        x2_im: &[f64],
-        sign: f64,
-        h_re: &[f64],
-        h_im: &[f64],
-    ) {
-        let n = acc_re.len();
-        assert!(n.is_multiple_of(PAD) && acc_im.len() == n && x1_re.len() == n && x1_im.len() == n);
-        assert!(x2_re.len() == n && x2_im.len() == n && h_re.len() == n && h_im.len() == n);
-        dispatch!(self.level, simd => cmac2_impl(simd, acc_re, acc_im, x1_re, x1_im, x2_re, x2_im, sign, h_re, h_im));
-    }
 }
 
 #[inline(always)]
@@ -120,38 +100,6 @@ fn cmac_impl<S: Simd>(
         .zip(h_re.chunks_exact(w).zip(h_im.chunks_exact(w)));
     for (((ar, ai), (xr, xi)), (hr, hi)) in chunks {
         let (xr, xi) = (S::f64s::from_slice(simd, xr), S::f64s::from_slice(simd, xi));
-        let (hr, hi) = (S::f64s::from_slice(simd, hr), S::f64s::from_slice(simd, hi));
-        let re = xr.mul_add(hr, S::f64s::from_slice(simd, ar)) - xi * hi;
-        let im = xr.mul_add(hi, xi.mul_add(hr, S::f64s::from_slice(simd, ai)));
-        re.store_slice(ar);
-        im.store_slice(ai);
-    }
-}
-
-#[inline(always)]
-fn cmac2_impl<S: Simd>(
-    simd: S,
-    acc_re: &mut [f64],
-    acc_im: &mut [f64],
-    x1_re: &[f64],
-    x1_im: &[f64],
-    x2_re: &[f64],
-    x2_im: &[f64],
-    sign: f64,
-    h_re: &[f64],
-    h_im: &[f64],
-) {
-    let w = S::f64s::LEN;
-    let sg = S::f64s::splat(simd, sign);
-    let chunks = acc_re
-        .chunks_exact_mut(w)
-        .zip(acc_im.chunks_exact_mut(w))
-        .zip(x1_re.chunks_exact(w).zip(x1_im.chunks_exact(w)))
-        .zip(x2_re.chunks_exact(w).zip(x2_im.chunks_exact(w)))
-        .zip(h_re.chunks_exact(w).zip(h_im.chunks_exact(w)));
-    for ((((ar, ai), (r1, i1)), (r2, i2)), (hr, hi)) in chunks {
-        let xr = sg.mul_add(S::f64s::from_slice(simd, r2), S::f64s::from_slice(simd, r1));
-        let xi = sg.mul_add(S::f64s::from_slice(simd, i2), S::f64s::from_slice(simd, i1));
         let (hr, hi) = (S::f64s::from_slice(simd, hr), S::f64s::from_slice(simd, hi));
         let re = xr.mul_add(hr, S::f64s::from_slice(simd, ar)) - xi * hi;
         let im = xr.mul_add(hi, xi.mul_add(hr, S::f64s::from_slice(simd, ai)));
@@ -181,23 +129,18 @@ mod tests {
 
     /// The dispatched kernels (detected level and baseline) agree with the scalar reference.
     /// Stated tolerance: |Δ| ≤ 1e-14 per bin for inputs in [-1, 1) (|acc| ≤ 1 + 2 terms of
-    /// magnitude ≤ 1, or ≤ 1 + 4 for `cmac2`), covering fused versus unfused rounding.
+    /// magnitude ≤ 1), covering fused versus unfused rounding.
     #[test]
     fn simd_matches_scalar_reference() {
         let n = padded(257);
         for k in [Kernels::detect(), Kernels::baseline()] {
             for trial in 0..20u64 {
                 let v = |o: u64| noise(trial * 10 + o, n);
-                let (xr, xi, x2r, x2i, hr, hi, a0r, a0i) =
-                    (v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8));
+                let (xr, xi, hr, hi, a0r, a0i) = (v(1), v(2), v(5), v(6), v(7), v(8));
                 let (mut ar, mut ai) = (a0r.clone(), a0i.clone());
                 let (mut br, mut bi) = (a0r.clone(), a0i.clone());
                 k.cmac(&mut ar, &mut ai, &xr, &xi, &hr, &hi);
                 scalar::cmac(&mut br, &mut bi, &xr, &xi, &hr, &hi);
-                let (mut cr, mut ci) = (a0r.clone(), a0i.clone());
-                let (mut dr, mut di) = (a0r.clone(), a0i.clone());
-                k.cmac2(&mut cr, &mut ci, &xr, &xi, &x2r, &x2i, -1.0, &hr, &hi);
-                scalar::cmac2(&mut dr, &mut di, &xr, &xi, &x2r, &x2i, -1.0, &hr, &hi);
                 for i in 0..n {
                     assert!(
                         (ar[i] - br[i]).abs() <= 1e-14 * 3.0,
@@ -207,16 +150,6 @@ mod tests {
                     assert!(
                         (ai[i] - bi[i]).abs() <= 1e-14 * 3.0,
                         "{:?} cmac im",
-                        k.level()
-                    );
-                    assert!(
-                        (cr[i] - dr[i]).abs() <= 1e-14 * 5.0,
-                        "{:?} cmac2 re",
-                        k.level()
-                    );
-                    assert!(
-                        (ci[i] - di[i]).abs() <= 1e-14 * 5.0,
-                        "{:?} cmac2 im",
                         k.level()
                     );
                 }

@@ -15,23 +15,3 @@ pub fn cmac(
         acc_im[i] += x_re[i] * h_im[i] + x_im[i] * h_re[i];
     }
 }
-
-/// `acc += (x1 + sign·x2) · h` over split complex slices.
-pub fn cmac2(
-    acc_re: &mut [f64],
-    acc_im: &mut [f64],
-    x1_re: &[f64],
-    x1_im: &[f64],
-    x2_re: &[f64],
-    x2_im: &[f64],
-    sign: f64,
-    h_re: &[f64],
-    h_im: &[f64],
-) {
-    for i in 0..acc_re.len() {
-        let xr = x1_re[i] + sign * x2_re[i];
-        let xi = x1_im[i] + sign * x2_im[i];
-        acc_re[i] += xr * h_re[i] - xi * h_im[i];
-        acc_im[i] += xr * h_im[i] + xi * h_re[i];
-    }
-}

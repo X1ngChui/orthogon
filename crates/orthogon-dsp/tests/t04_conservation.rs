@@ -18,7 +18,7 @@ use common::*;
 use orthogon_dsp::design::{FirTolerance, antisymmetric_amplitude};
 use orthogon_dsp::law::{gains, mono_gain_db, stereo_gain_db};
 use orthogon_dsp::simd::Kernels;
-use orthogon_dsp::{FirKernelSet, Monitor, Source};
+use orthogon_dsp::{FirKernelSet, Monitor};
 use std::f64::consts::PI;
 
 const AMP: f64 = 0.5;
@@ -39,7 +39,6 @@ fn measure(set: &FirKernelSet, f0: f64, theta: f64, lambda: f64, sigma: f64) -> 
     let (l, r) = run_engine(
         Box::new(set.clone()),
         Kernels::detect(),
-        Source::Mid,
         Monitor::Stereo,
         &x,
         &x,
