@@ -269,7 +269,7 @@ pub fn run(dir: &Path) {
         // Pointer input for the Level anchor shot: drag the handle from the centre to 40 %
         // towards mono, release, and stay over it.
         let anchor_events = |k: usize| {
-            let at = |x: f32| egui::pos2(x, 348.0);
+            let at = |x: f32| egui::pos2(x, 340.0);
             let button = |x: f32, pressed: bool| egui::Event::PointerButton {
                 pos: at(x),
                 button: egui::PointerButton::Primary,

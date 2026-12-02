@@ -4,8 +4,8 @@
 //! top of the system's display scale; decision D35):
 //!
 //! * top bar: product mark, preset browser (previous/next, list, save, more), the "Monitoring"
-//!   label while the Mono audition is on, latency (or "Updating…" while a change is applied),
-//!   the settings (gear) menu with the editor size;
+//!   label while the Mono audition is on, "Updating…" while a change is applied, the settings
+//!   (gear) menu with the editor size;
 //! * two sections, each a display above the controls it reflects:
 //!   - stereo image: quadrature scope and correlation; width and the Level anchor slider;
 //!   - output: meters with the Mono audition button; output level;
@@ -72,9 +72,9 @@ const NAME: (f32, f32) = (237.0, 389.0);
 const SAVE: (f32, f32) = (394.0, 436.0);
 const MORE: (f32, f32) = (441.0, 467.0);
 const GEAR: (f32, f32) = (640.0, 668.0);
-/// Right edge of the "Monitoring" label and of the latency text.
+/// Right edge of the "Monitoring" label and of the "Updating…" text.
 const MONITORING_RIGHT: f32 = 569.0;
-const LATENCY_RIGHT: f32 = 632.0;
+const UPDATING_RIGHT: f32 = 632.0;
 /// Left edge of the drawer's Image group (Input lies left of it, Quality is the Output column).
 const DRAWER_IMAGE: f32 = 196.0;
 /// Mono audition button in the Output header (x range).
@@ -229,8 +229,8 @@ const HELP_PREV: &str = "Loads the previous preset.";
 const HELP_NEXT: &str = "Loads the next preset.";
 const HELP_LIST: &str = "Choose a preset; an asterisk means the settings were changed since it \
     was loaded.";
-const HELP_SAVE: &str = "Saves the settings to the current user preset (for a factory preset: \
-    saves them as a new user preset).";
+const HELP_SAVE: &str =
+    "Saves to the current user preset; a factory preset is saved as a new user preset.";
 const HELP_MORE: &str = "Save as, rename or delete a user preset, or open the preset folder.";
 const HELP_USER_PRESET: &str = "A preset you saved.";
 const HELP_GEAR: &str = "Settings: editor size.";
@@ -240,12 +240,42 @@ const HELP_ADVANCED: &str = "Expert settings: keep original stereo, swap sides, 
     and low reach.";
 const HELP_SCOPE: &str = "The low end of the output: a vertical line is mono, a circle is the \
     full effect.";
-const HELP_CORRELATION: &str = "How alike the two channels are: +1 is mono, 0 is fully wide, \
-    below 0 the mono sum starts to lose level.";
+const HELP_CORRELATION: &str =
+    "How alike the channels are: +1 is mono, 0 fully wide, below 0 the mono sum loses level.";
 const HELP_METERS: &str = "Output level of the left and right channels and of the mono sum (M).";
 const HELP_LATENCY: &str = "The delay Orthogon adds; the host compensates it automatically.";
 const HELP_MONITORING: &str = "You are hearing the mono sum, not the normal output; click the lit \
     Mono button to return to it.";
+
+/// Width of the help text in the status bar, in points: it is one line, left of the buttons.
+pub const HELP_WIDTH: f32 = 440.0;
+/// Font size of the help text.
+pub const HELP_FONT_SIZE: f32 = 10.0;
+
+/// Every hover help text: the editor's own, the parameter descriptions and the factory preset
+/// descriptions (each must fit on one line of [`HELP_WIDTH`]; a test checks it).
+pub fn help_texts() -> Vec<&'static str> {
+    let mut v = vec![
+        HELP_PREV,
+        HELP_NEXT,
+        HELP_LIST,
+        HELP_SAVE,
+        HELP_MORE,
+        HELP_USER_PRESET,
+        HELP_GEAR,
+        HELP_AUDITION,
+        HELP_SCALE,
+        HELP_ADVANCED,
+        HELP_SCOPE,
+        HELP_CORRELATION,
+        HELP_METERS,
+        HELP_LATENCY,
+        HELP_MONITORING,
+    ];
+    v.extend(crate::params::DESCRIPTIONS.iter().map(|d| d.1));
+    v.extend(presets::factory().iter().map(|p| p.description));
+    v
+}
 
 /// The egui application.
 pub struct OrthogonEditor {
@@ -390,16 +420,7 @@ pub fn draw(
 
     let show_updating =
         env.updating.is_some() || state.updating_since.is_some_and(|t| now - t >= 0.1);
-    top_bar(
-        ui,
-        &mut env,
-        state,
-        params,
-        status,
-        show_updating,
-        &rect,
-        &at,
-    );
+    top_bar(ui, &mut env, state, params, show_updating, &rect, &at);
 
     // Sections: displays.
     stereo_image(ui, &mut env, state, correlation, dt, &rect, &at);
@@ -457,7 +478,6 @@ fn top_bar(
     env: &mut Env<'_>,
     state: &mut EditorState,
     params: &OrthogonParams,
-    status: Option<Status>,
     show_updating: bool,
     rect: &RectFn<'_>,
     at: &AtFn<'_>,
@@ -590,30 +610,16 @@ fn top_bar(
         p.galley(pill.center() - galley.size() / 2.0, galley, ACCENT);
     }
 
-    // Latency, or "Updating…" while a change is being applied.
-    let right = at(LATENCY_RIGHT, 24.0);
+    // "Updating…" while a change is being applied (the latency is shown next to Low reach).
     if show_updating {
         let a = 0.55 + 0.35 * (env.time * 7.5).sin() as f32;
         ui.painter().text(
-            right,
+            at(UPDATING_RIGHT, 24.0),
             Align2::RIGHT_CENTER,
             "Updating\u{2026}",
             theme::font_medium(10.5),
             theme::fade(ACCENT, a),
         );
-    } else if let Some(s) = status {
-        let galley = ui.painter().layout_no_wrap(
-            format!("{:.1} ms", s.readouts.latency_ms),
-            theme::font(10.5),
-            TEXT_FAINT,
-        );
-        let r = Rect::from_min_size(
-            right - vec2(galley.size().x, galley.size().y / 2.0),
-            galley.size(),
-        );
-        let resp = ui.interact(r, ui.scope_id().with("latency"), Sense::hover());
-        env.hover_help(&resp, HELP_LATENCY);
-        ui.painter().galley(r.min, galley, TEXT_FAINT);
     }
     let gear = rect(GEAR.0, 12.0, GEAR.1, 36.0);
     if widgets::icon_button(ui, env, "gear", gear, true, HELP_GEAR, |ui, c, col| {
@@ -767,20 +773,20 @@ fn controls(ui: &mut Ui, env: &mut Env<'_>, params: &OrthogonParams, at: &AtFn<'
     );
     let p = ui.painter();
     p.text(
-        at(160.0, 322.0),
+        at(160.0, 314.0),
         Align2::LEFT_CENTER,
         "Mono",
         theme::font_medium(11.0),
         COOL,
     );
     p.text(
-        at(386.0, 322.0),
+        at(386.0, 314.0),
         Align2::RIGHT_CENTER,
         "Stereo",
         theme::font_medium(11.0),
         ACCENT,
     );
-    let (track_a, track_b) = (at(168.0, 348.0), at(378.0, 348.0));
+    let (track_a, track_b) = (at(168.0, 340.0), at(378.0, 340.0));
     let response = widgets::hslider(
         ui,
         env,
@@ -805,8 +811,12 @@ fn controls(ui: &mut Ui, env: &mut Env<'_>, params: &OrthogonParams, at: &AtFn<'
         let half = galley.size().x / 2.0;
         let x = (track_a.x + v * (track_b.x - track_a.x)).clamp(track_a.x + half, track_b.x - half);
         ui.painter()
-            .galley(pos2(x - half, at(0.0, 368.0).y), galley, TEXT_DIM);
+            .galley(pos2(x - half, at(0.0, 360.0).y), galley, TEXT_DIM);
     }
+
+    // The control's title, level with the Width knob's label: the end labels name where the
+    // level is anchored, not a width.
+    widgets::caption(ui, at(273.0, 379.0), "Level anchor", TEXT_DIM);
 
     // Output.
     widgets::knob(
@@ -900,7 +910,7 @@ fn advanced(
         &params.low_reach,
         "low_reach",
         at(C.0 + 64.0, 336.0),
-        KnobStyle::SMALL.color(COOL),
+        KnobStyle::SMALL.color(TEXT_DIM),
         "Low reach",
         description("low_reach"),
         &[],
@@ -975,10 +985,10 @@ fn status_bar(
         (None, Some((m, _))) => (m.clone(), theme::RED),
         (None, None) => return,
     };
-    let clip = rect(12.0, STATUS_TOP, 452.0, HEIGHT);
+    let clip = rect(12.0, STATUS_TOP, 12.0 + HELP_WIDTH, HEIGHT);
     let galley = ui
         .painter()
-        .layout(text, theme::font(10.0), color, clip.width());
+        .layout(text, theme::font(HELP_FONT_SIZE), color, clip.width());
     let y = at(0.0, 434.0).y - galley.size().y / 2.0;
     ui.painter()
         .with_clip_rect(clip)

@@ -39,11 +39,11 @@ The zero-latency checks planned for M5 were dropped with that engine (decision D
 | # | Action | Expected |
 |---|---|---|
 | 11 | Open the editor at Windows display scales 100 % and 150 %; try every editor size in the gear menu. | Sharp text and controls at every size; the window resizes in FL Studio's plug-in frame. |
-| 12 | Play the bass line; move Width and the Level anchor slider. | Scope: a line at 0 %, close to a circle at 100 %; the M meter stays level with the anchor at Mono. Hovering or dragging the slider shows its value (e.g. "Mono 40 %"); it snaps to the centre. |
+| 12 | Play the bass line; move Width and the Level anchor slider; hover over each control. | Scope: a line at 0 %, close to a circle at 100 %; the M meter stays level with the anchor at Mono. Hovering or dragging the slider shows its value (e.g. "Mono 40 %"); it snaps to the centre. Every help text in the bottom bar fits on one line, clear of Advanced and Bypass. |
 | 13 | Hold *Mono* (Output) for a second, release. Then click it once; then click it again. | Held: the mono sum while held, normal output on release. Click: it stays on, with an amber outline around Output and "Monitoring: Mono" in the top bar. Second click: normal output. |
 | 14 | Click *Mono* (it stays on). Close and reopen the editor. Click it again, save the project, close FL Studio, reopen the project. | After reopening the editor or the project the output is normal and nothing is outlined. Mono is not among the parameters FL Studio offers for automation. |
 | 15 | Open Advanced; drag *Low reach* quickly from 20 Hz to 8 Hz and back to 30 Hz while playing. | The latency next to the knob follows the drag. No crackles; one short fade after the knob rests; FL's delay compensation shows only the final latency. |
-| 16 | Load factory presets with the arrows and the list; change a value. | Settings change; an asterisk appears after a change; the latency (top right) does not change. |
+| 16 | Load factory presets with the arrows and the list; change a value. | Settings change; an asterisk appears after a change; the latency (Advanced, next to Low reach) does not change. |
 | 17 | "…" → Save as…, type a name, press Enter; then Rename… and Delete…. | Typing reaches the name field (not FL Studio's shortcuts); the file appears in `Documents\Zinc\Orthogon\Presets`; rename and delete work. |
 | 18 | Save the project with a user preset loaded, reopen it. | The preset name is shown again, without an asterisk. |
 | 19 | Toggle Orthogon's *Bypass*, then the effect slot's switch, while playing. | Both click-free; the bypassed bass stays in time with the other tracks. |

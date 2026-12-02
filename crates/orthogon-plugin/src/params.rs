@@ -79,18 +79,18 @@ pub const UI_SCALE_MAX: u32 = 250;
 pub const DESCRIPTIONS: [(&str, &str); 8] = [
     (
         "width",
-        "How wide the low end is spread, from mono (0 %) to the full effect (100 %); the mono \
-         sum never cancels.",
+        "How wide the low end is, from mono (0 %) to full (100 %); the mono sum never \
+         cancels.",
     ),
     (
         "level_anchor",
-        "Choose which playback keeps its original level as the width increases: mono (club and \
-         phone playback) or stereo (headphones). In the middle, both share the difference.",
+        "Which playback keeps its level as width grows: mono (club, phone) or stereo \
+         (headphones).",
     ),
     (
         "phase_rotation",
-        "Turns the phase of both channels together, to line the low end up with other tracks; \
-         it does not change the width.",
+        "Turns both channels' phase together to align the low end with other tracks; width \
+         stays.",
     ),
     (
         "swap_sides",
@@ -103,8 +103,8 @@ pub const DESCRIPTIONS: [(&str, &str); 8] = [
     ("output_gain", "Output level."),
     (
         "low_reach",
-        "How far down the widening fully reaches. Lower values widen deeper bass accurately but \
-         add latency; the host compensates it automatically.",
+        "How far down the widening fully reaches; lower adds latency, which the host \
+         compensates.",
     ),
     (
         "bypass",

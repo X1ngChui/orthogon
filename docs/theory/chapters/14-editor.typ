@@ -12,10 +12,12 @@ The editor is one fixed canvas of $680 times 448$ points:
 
 - *Top bar:* the product mark, the preset browser (previous, next, list, save and a menu with
   save as, rename, delete and the preset folder), an amber "Monitoring: Mono" label while the
-  Mono audition is on, the latency in milliseconds, which reads "Updating…" while a change is
-  being applied, and a gear menu with the editor size.
+  Mono audition is on, "Updating…" while a change is being applied, and a gear menu with the
+  editor size. The latency is shown only in the Advanced drawer, next to Low reach.
 - *Stereo image:* the quadrature scope and the correlation meter; below them Width and the
-  "Level anchor" slider (the level law $lambda$) between the labels Mono and Stereo. It has a
+  "Level anchor" slider (the level law $lambda$) between the labels Mono and Stereo, titled
+  "LEVEL ANCHOR" like the knobs, so the end labels read as where the level is anchored, not as
+  a width. It has a
   centre detent, marked by a small tick, and while the handle sits on it, by marks above and
   below the handle. Its value appears only while it is hovered or dragged ("Centre",
   "Mono 40 %", "Stereo").
@@ -35,7 +37,9 @@ keeps the layout testable (@sec:editor-tests).]
 #decision[No theoretical or derived values are shown (no $cos theta$, $lambda$, FIR length or
 accuracy-edge marker): only controls, meters and plain-language labels. Each section groups a
 display with the controls it reflects. Every parameter and control has a user-friendly name and a
-one-sentence description; the help bar is empty unless a control is hovered (naming rule, D45).]
+one-sentence description; the help bar is empty unless a control is hovered (naming rule, D45),
+and every help text fits on one line of it at 100 %, clear of the Advanced and Bypass buttons.
+Blue means mono throughout (the M meter, the slider's Mono end); amber the stereo widening.]
 
 == Display data from the audio thread
 
@@ -126,8 +130,9 @@ The editor runs headless in the test suite, with the real parameter objects:
 - the Level anchor shows its value only while hovered or dragged;
 - the Mono audition sounds while held, stays on after a click, is released by a second click and
   ends when the editor closes;
-- the help bar is empty unless a control is hovered;
-- Low reach shows the latency it gives while it changes, and the applied latency agrees;
+- the help bar is empty unless a control is hovered, and every hover text fits on one line;
+- the top bar shows no latency; Low reach shows the latency it gives while it changes, and the
+  applied latency agrees;
 - the engine reports "updating" while a structural change is applied, and stops afterwards; a
   Low reach drag is designed once, for the value it settles on, and the latency changes once;
 - the scope draws a circle, an ellipse with axis ratio $tan(theta\/2)$ and a line for a pure tone

@@ -155,6 +155,11 @@ impl Host {
         }
     }
 
+    /// Latency of the engine in samples.
+    pub fn latency_samples(&self) -> u32 {
+        self.engine.latency()
+    }
+
     /// The monitor mode the audio side applies (the editor's audition).
     pub fn monitor(&self) -> orthogon_dsp::Monitor {
         self.tap.audition()

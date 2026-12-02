@@ -222,7 +222,7 @@ fn mouse_and_keyboard_input_reach_parameters_and_presets() {
     assert_eq!(params.level_anchor.value(), 0.0);
 
     // Level anchor: click the centre detent.
-    click(&mut ui, pos2(273.0, 348.0));
+    click(&mut ui, pos2(273.0, 340.0));
     assert_eq!(params.level_anchor.value(), 0.5);
 
     // Drag the width knob down by 44 points: 0.2 of its range, less egui's drag threshold.
@@ -320,7 +320,7 @@ fn level_anchor_shows_its_value_only_while_hovered_or_dragged() {
         texts(&out.shapes)
             .into_iter()
             .filter(|(r, _)| {
-                r.top() > 358.0 && r.bottom() < 390.0 && r.left() > 150.0 && r.right() < 400.0
+                r.top() > 350.0 && r.bottom() < 377.0 && r.left() > 150.0 && r.right() < 400.0
             })
             .collect::<Vec<_>>()
     };
@@ -329,7 +329,7 @@ fn level_anchor_shows_its_value_only_while_hovered_or_dragged() {
         readout(&mut ui, vec![]).is_empty(),
         "value shown without hover"
     );
-    let shown = readout(&mut ui, vec![Event::PointerMoved(pos2(273.0, 348.0))]);
+    let shown = readout(&mut ui, vec![Event::PointerMoved(pos2(273.0, 340.0))]);
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(shown[0].1, "Centre");
     assert!(section.contains_rect(shown[0].0));
@@ -338,11 +338,11 @@ fn level_anchor_shows_its_value_only_while_hovered_or_dragged() {
         Some(orthogon_plugin::params::description("level_anchor"))
     );
     // Drag towards Mono: the read-out follows the lean.
-    ui.step(1.0 / 60.0, vec![press(pos2(273.0, 348.0), true)]);
+    ui.step(1.0 / 60.0, vec![press(pos2(273.0, 340.0), true)]);
     for k in 1..=8 {
         ui.step(
             1.0 / 60.0,
-            vec![Event::PointerMoved(pos2(273.0 - 5.25 * k as f32, 348.0))],
+            vec![Event::PointerMoved(pos2(273.0 - 5.25 * k as f32, 340.0))],
         );
     }
     let shown = readout(&mut ui, vec![]);
@@ -350,7 +350,7 @@ fn level_anchor_shows_its_value_only_while_hovered_or_dragged() {
     assert!((0.29..0.31).contains(&v), "level law after the drag: {v}");
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(shown[0].1, "Mono 40 %");
-    ui.step(1.0 / 60.0, vec![press(pos2(231.0, 348.0), false)]);
+    ui.step(1.0 / 60.0, vec![press(pos2(231.0, 340.0), false)]);
     ui.step(1.0 / 60.0, vec![Event::PointerGone]);
     assert!(
         readout(&mut ui, vec![]).is_empty(),
@@ -434,7 +434,7 @@ fn mono_audition_holds_clicks_and_releases() {
     );
 }
 
-/// The texts ending in " ms": in the top bar and in the drawer's Quality group.
+/// The texts ending in " ms": in the top bar (none expected) and in the drawer's Quality group.
 fn latency_texts(ui: &mut Headless) -> (Option<String>, Option<String>) {
     let (mut out, _) = ui.frame(1.0, 1.0 / 60.0, vec![]);
     out.textures_delta.clear();
@@ -451,7 +451,6 @@ fn latency_texts(ui: &mut Headless) -> (Option<String>, Option<String>) {
 fn low_reach_shows_its_latency_while_changed() {
     let (params, mut host, mut ui, _lib) = headless("reach");
     host.run_offline(0.2);
-    ui.state_mut().toggle_advanced();
     let ms = |hz: f64| {
         let spec = Settings {
             low_reach_hz: hz,
@@ -460,10 +459,12 @@ fn low_reach_shows_its_latency_while_changed() {
         .design_spec(48_000.0);
         format!("{:.1} ms", spec.latency() as f64 / 48.0)
     };
+    // The top bar shows no latency; the drawer shows it next to Low reach.
     ui.step(1.0 / 60.0, vec![]);
-    let (top, drawer) = latency_texts(&mut ui);
-    assert_eq!(drawer, Some(ms(20.0)));
-    assert_eq!(top, drawer);
+    assert_eq!(latency_texts(&mut ui), (None, None));
+    ui.state_mut().toggle_advanced();
+    ui.step(1.0 / 60.0, vec![]);
+    assert_eq!(latency_texts(&mut ui), (None, Some(ms(20.0))));
     assert_eq!(
         help_text(&mut ui, vec![Event::PointerMoved(LOW_REACH)]).as_deref(),
         Some(orthogon_plugin::params::description("low_reach"))
@@ -472,16 +473,11 @@ fn low_reach_shows_its_latency_while_changed() {
     // Dragging: the drawer shows the new latency at once, before anything is designed.
     drag(&mut ui, LOW_REACH, 44.0);
     let reach = f64::from(params.low_reach.value());
-    let (_, drawer) = latency_texts(&mut ui);
-    assert_eq!(drawer, Some(ms(reach)));
-    // Once applied (and the editor's "Updating…" has ended), the top bar shows the same
-    // latency.
+    assert_eq!(latency_texts(&mut ui), (None, Some(ms(reach))));
+    // Once applied, the engine's latency is the one shown.
     host.run_offline(1.0);
-    for _ in 0..30 {
-        ui.step(1.0 / 60.0, vec![]);
-    }
-    let (top, drawer) = latency_texts(&mut ui);
-    assert_eq!(top, drawer, "applied latency differs from the drawer's");
+    let applied = format!("{:.1} ms", f64::from(host.latency_samples()) / 48.0);
+    assert_eq!(Some(applied), latency_texts(&mut ui).1);
 }
 
 #[test]
@@ -565,4 +561,31 @@ fn low_reach_drag_is_designed_once_it_settles() {
     .latency() as u32;
     assert_eq!(latencies, vec![start, end], "latency changes reported");
     assert!(!engine.status().updating);
+}
+
+#[test]
+fn help_texts_fit_on_one_line() {
+    let (_params, _host, mut ui, _lib) = headless("help-width");
+    ui.step(1.0 / 60.0, Vec::new());
+    let font = editor::theme::font(editor::HELP_FONT_SIZE);
+    let mut too_long = Vec::new();
+    for text in editor::help_texts() {
+        let w = ui.context().fonts_mut(|f| {
+            f.layout_no_wrap(text.to_string(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        if w > editor::HELP_WIDTH {
+            too_long.push(format!("{w:.0} pt: {text}"));
+        }
+    }
+    assert!(
+        too_long.is_empty(),
+        "help texts wider than one line:
+{}",
+        too_long.join(
+            "
+"
+        )
+    );
 }

@@ -71,4 +71,5 @@ computed by the DSP core and tested, but not displayed.
 
 #decision[The editor shows no theoretical or derived values (D44): only controls, meters and
 plain-language labels. It shows the measured correlation of the output, the output meters (left,
-right and the mono sum, which make the level law visible) and the latency in milliseconds.]
+right and the mono sum, which make the level law visible) and, next to Low reach in the Advanced
+drawer, the latency in milliseconds.]
