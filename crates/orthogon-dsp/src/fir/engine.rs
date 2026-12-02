@@ -1,16 +1,14 @@
 //! The linear-phase (FIR) engine: uniformly partitioned overlap-save convolution with shared
 //! frequency-domain delay lines, an exact delay-line mid path, and lazily evaluated kernels.
 //!
-//! Signal model (focus on; `a`, `b`, `h` the kernels, `x` the source, `S_in` the input side,
-//! all convolution outputs delayed by the block length `B`, the delay line by `D + B`):
+//! Signal model (`h` the Hilbert kernel, `x` the source, `S_in` the input side, convolution
+//! outputs delayed by the block length `B`, the delay line by `D + B`, `c = cos φ0`,
+//! `s = sin φ0`):
 //!
 //! ```text
-//! M = c·(x_d + (gM−1)·a∗x) + s·(h∗x + (gM−1)·b∗x)
-//! S = σgS·(c·b∗x − s·a∗x) + κ·(c·S_d + s·h∗S_in)
+//! M = gM·(c·x_d + s·h∗x)
+//! S = σgS·(c·h∗x − s·x_d) + κ·(c·S_d + s·h∗S_in)
 //! ```
-//!
-//! With focus off, `a = δ[n−D]` and `b = h`, which gives
-//! `M = gM·(c·x_d + s·h∗x)` and `S = σgS·(c·h∗x − s·x_d) + κ·(c·S_d + s·h∗S_in)`.
 //!
 //! Storage: the frequency-domain delay lines (FDLs) hold the spectra of the input mid and the
 //! input side, one row per block, sized for the longest kernel allowed at this sample rate.
@@ -57,18 +55,9 @@ enum Input {
     Side = 3,
 }
 
-/// Kernel selector.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    A = 0,
-    B = 1,
-    H = 2,
-}
-
 const SLOTS: usize = 2;
 const INPUTS: usize = 4;
-const KINDS: usize = 3;
-const CACHE_ENTRIES: usize = SLOTS * INPUTS * KINDS;
+const CACHE_ENTRIES: usize = SLOTS * INPUTS;
 
 /// The linear-phase engine. All buffers are allocated in [`FirEngine::new`]; nothing on the
 /// processing path allocates.
@@ -234,29 +223,24 @@ impl FirEngine {
     }
 
     fn invalidate_slot(&mut self, slot: usize) {
-        for e in 0..INPUTS * KINDS {
-            self.valid[slot * INPUTS * KINDS + e] = false;
+        for e in 0..INPUTS {
+            self.valid[slot * INPUTS + e] = false;
         }
     }
 
     #[inline]
-    fn entry(slot: usize, input: Input, kind: Kind) -> usize {
-        (slot * INPUTS + input as usize) * KINDS + kind as usize
+    fn entry(slot: usize, input: Input) -> usize {
+        slot * INPUTS + input as usize
     }
 
-    /// Computes the convolution output of `kind` on `input` for the current block, if not yet
-    /// computed.
-    fn ensure(&mut self, slot: usize, input: Input, kind: Kind) {
-        let e = Self::entry(slot, input, kind);
+    /// Computes the Hilbert convolution of `input` for the current block, if not yet computed.
+    fn ensure(&mut self, slot: usize, input: Input) {
+        let e = Self::entry(slot, input);
         if self.valid[e] {
             return;
         }
         let set = self.slots[slot].as_deref().expect("kernel slot is empty");
-        let kern = match kind {
-            Kind::A => set.a.as_ref().expect("focus kernel a"),
-            Kind::B => set.b.as_ref().expect("focus kernel b"),
-            Kind::H => &set.h,
-        };
+        let kern = &set.h;
         self.acc_re.fill(0.0);
         self.acc_im.fill(0.0);
         for p in 0..set.partitions {
@@ -302,11 +286,11 @@ impl FirEngine {
 
     /// Current-chunk view (`len` samples from the block position) of a convolution output, or
     /// of zeros when `needed` is false.
-    fn conv(&self, slot: usize, input: Input, kind: Kind, needed: bool, len: usize) -> &[f64] {
+    fn conv(&self, slot: usize, input: Input, needed: bool, len: usize) -> &[f64] {
         if !needed {
             return &self.zeros[..len];
         }
-        let e = Self::entry(slot, input, kind);
+        let e = Self::entry(slot, input);
         debug_assert!(self.valid[e]);
         let s = e * self.b + self.pos;
         &self.cache[s..s + len]
@@ -327,7 +311,6 @@ impl FirEngine {
         debug_assert!(len <= self.room() && out_r.len() == len && g.gm.len() == len);
         let set = self.slots[slot].as_deref().expect("kernel slot is empty");
         let delay = set.latency();
-        let focus = set.focus_on();
 
         if monitor == Monitor::Reference {
             let (dl, dr) = self.delayed(delay, len);
@@ -337,43 +320,23 @@ impl FirEngine {
         }
 
         let any = |f: &dyn Fn(usize) -> bool| (0..len).any(f);
-        let (need_a, need_b, need_h) = if focus {
-            (
-                any(&|i| g.c[i] * (g.gm[i] - 1.0) != 0.0 || g.sgs[i] * g.s[i] != 0.0),
-                any(&|i| g.s[i] * (g.gm[i] - 1.0) != 0.0 || g.sgs[i] * g.c[i] != 0.0),
-                any(&|i| g.s[i] != 0.0),
-            )
-        } else {
-            (
-                false,
-                false,
-                any(&|i| g.gm[i] * g.s[i] != 0.0 || g.sgs[i] * g.c[i] != 0.0),
-            )
-        };
+        let need_h = any(&|i| g.gm[i] * g.s[i] != 0.0 || g.sgs[i] * g.c[i] != 0.0);
         let need_hs = any(&|i| g.kappa[i] * g.s[i] != 0.0);
         let x_in = match source {
             Source::Mid => Input::Mid,
             Source::Left => Input::Left,
             Source::Right => Input::Right,
         };
-        if need_a {
-            self.ensure(slot, x_in, Kind::A);
-        }
-        if need_b {
-            self.ensure(slot, x_in, Kind::B);
-        }
         if need_h {
-            self.ensure(slot, x_in, Kind::H);
+            self.ensure(slot, x_in);
         }
         if need_hs {
-            self.ensure(slot, Input::Side, Kind::H);
+            self.ensure(slot, Input::Side);
         }
 
         let (dl, dr) = self.delayed(delay, len);
-        let ca = self.conv(slot, x_in, Kind::A, need_a, len);
-        let cb = self.conv(slot, x_in, Kind::B, need_b, len);
-        let ch = self.conv(slot, x_in, Kind::H, need_h, len);
-        let chs = self.conv(slot, Input::Side, Kind::H, need_hs, len);
+        let ch = self.conv(slot, x_in, need_h, len);
+        let chs = self.conv(slot, Input::Side, need_hs, len);
 
         for i in 0..len {
             let xd = match source {
@@ -383,18 +346,8 @@ impl FirEngine {
             };
             let sd = 0.5 * (dl[i] - dr[i]);
             let (gm, sgs, c, s, k) = (g.gm[i], g.sgs[i], g.c[i], g.s[i], g.kappa[i]);
-            let (m, side) = if focus {
-                let gm1 = gm - 1.0;
-                (
-                    c * (xd + gm1 * ca[i]) + s * (ch[i] + gm1 * cb[i]),
-                    sgs * (c * cb[i] - s * ca[i]) + k * (c * sd + s * chs[i]),
-                )
-            } else {
-                (
-                    gm * (c * xd + s * ch[i]),
-                    sgs * (c * ch[i] - s * xd) + k * (c * sd + s * chs[i]),
-                )
-            };
+            let m = gm * (c * xd + s * ch[i]);
+            let side = sgs * (c * ch[i] - s * xd) + k * (c * sd + s * chs[i]);
             let (l, r) = match monitor {
                 Monitor::Stereo => (m + side, m - side),
                 Monitor::Mono => (m, m),

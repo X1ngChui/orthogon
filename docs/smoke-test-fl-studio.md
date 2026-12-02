@@ -1,8 +1,8 @@
-# FL Studio smoke test (M2)
+# FL Studio smoke test
 
 Result 2026-12-02: all checks passed (owner, VST3).
 
-The plug-in has no editor yet (M4); FL Studio shows its generic parameter view.
+Checks 1–10 were run for M2 with FL Studio's generic parameter view; parameter names have changed since (naming rule, D45). Checks 11–17 cover the editor (M4) and are part of the M5 validation.
 
 ## Setup
 
@@ -30,14 +30,16 @@ The plug-in has no editor yet (M4); FL Studio shows its generic parameter view.
 
 Please report the FL Studio version and, for any failed check, what you heard or saw.
 
-## Zero-latency engine (added in M3; to be run in M5)
+## Editor and presets (added in M4; to be run in M5)
 
-Moved to the M5 validation at the owner's decision; not yet run.
+The zero-latency checks planned for M5 were dropped with that engine (decision D46).
 
 | # | Action | Expected |
 |---|---|---|
-| 11 | Set *Engine* to *Zero latency* while playing. | After about half a second a short fade (~40 ms); FL Studio's delay compensation for the track drops to 0. |
-| 12 | With *Zero latency*, change *Focus* or *Accuracy edge (zero latency)* while playing. | The change takes effect after 0.2–1 s with a smooth 20 ms crossfade, no clicks. |
-| 13 | Insert a second Orthogon on a kick track with *Monitor = Reference* (same engine settings), and fold the master to mono. | Kick and sub keep their phase relation: the mono low end is as full as with both plug-ins removed from the chain. |
-| 14 | Repeat checks 1, 5, 6, 7 and 9 with *Zero latency*. | Same results. |
-| 15 | With *Zero latency* and Width 100 %, toggle the effect slot's switch, then Orthogon's *Bypass* parameter, with the master folded to mono. | Orthogon's *Bypass*: the widening fades out and the mono low end does not change (phase-aligned bypass). Note whether FL Studio's slot switch behaves the same (it drives the parameter) or gives the untouched input (it removes the plug-in). |
+| 11 | Open the editor at Windows display scales 100 % and 150 %; try every editor size in the gear menu. | Sharp text and controls at every size; the window resizes in FL Studio's plug-in frame. |
+| 12 | Play the bass line; move Width and the Mono/Stereo priority slider. | Scope: a line at 0 %, close to a circle at 100 %; the M meter stays level at "Mono first". |
+| 13 | Switch the monitor to Mono, save the project, reopen it. | While Mono is on, the Output section is outlined in amber; after reopening the monitor is Stereo. |
+| 14 | Load factory presets with the arrows and the list; change a value. | Settings change; an asterisk appears after a change; the latency (top right) does not change. |
+| 15 | "…" → Save as…, type a name, press Enter; then Rename… and Delete…. | Typing reaches the name field (not FL Studio's shortcuts); the file appears in `Documents\Zinc\Orthogon\Presets`; rename and delete work. |
+| 16 | Save the project with a user preset loaded, reopen it. | The preset name is shown again, without an asterisk. |
+| 17 | Toggle Orthogon's *Bypass*, then the effect slot's switch, while playing. | Both click-free; the bypassed bass stays in time with the other tracks. |

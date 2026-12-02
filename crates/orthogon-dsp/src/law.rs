@@ -1,4 +1,4 @@
-//! The quadrature widening law: gains, effective width and the closed-form read-outs.
+//! The quadrature widening law: gains and the closed-form read-outs.
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -18,31 +18,25 @@ pub fn gains(theta: f64, lambda: f64) -> (f64, f64) {
     (gm, gm * half.tan())
 }
 
-/// Effective width `Θ(W)` for a focus weight `W ∈ [0, 1]`:
-/// `tan(Θ/2) = gS·W / (1 + (gM − 1)·W)`.
-pub fn effective_width(theta: f64, lambda: f64, w: f64) -> f64 {
-    let (gm, gs) = gains(theta, lambda);
-    2.0 * (gs * w / (1.0 + (gm - 1.0) * w)).atan()
+/// Theoretical correlation `cos θ` of the output (for a source with a flat spectrum in the
+/// accurate range).
+pub fn theoretical_correlation(theta: f64) -> f64 {
+    theta.cos()
 }
 
-/// Theoretical correlation `cos Θ` at focus weight `W` (`cos θ` for `W = 1`).
-pub fn theoretical_correlation(theta: f64, lambda: f64, w: f64) -> f64 {
-    effective_width(theta, lambda, w).cos()
-}
-
-/// Mono gain in dB where `W = 1`: `λ·20·log10 cos(θ/2)`.
+/// Mono gain in dB: `λ·20·log10 cos(θ/2)`.
 pub fn mono_gain_db(theta: f64, lambda: f64) -> f64 {
     lambda * 20.0 * (0.5 * theta).cos().log10()
 }
 
-/// Stereo power gain in dB where `W = 1`: `−(1 − λ)·20·log10 cos(θ/2)`.
+/// Stereo power gain in dB: `−(1 − λ)·20·log10 cos(θ/2)`.
 pub fn stereo_gain_db(theta: f64, lambda: f64) -> f64 {
     -(1.0 - lambda) * 20.0 * (0.5 * theta).cos().log10()
 }
 
 /// Mono and stereo power gains (dB) when the side path has amplitude `A_s(ω)` (e.g. the FIR
 /// Hilbert amplitude) and the mid path amplitude `A_m(ω)` relative to the ideal law:
-/// `|M| = A_m`, `|S| = gS·A_s` (focus off: `A_m = gM`). Used by the corrected verification.
+/// `|M| = A_m`, `|S| = gS·A_s` (`A_m = gM`). Used by the corrected verification.
 pub fn realised_gains_db(mid_amplitude: f64, side_amplitude: f64) -> (f64, f64) {
     let m2 = mid_amplitude * mid_amplitude;
     let s2 = side_amplitude * side_amplitude;
@@ -65,6 +59,6 @@ mod tests {
             let d = mono_gain_db(th, lam) - stereo_gain_db(th, lam);
             assert!((d - 20.0 * (0.5 * th).cos().log10()).abs() < 1e-12);
         }
-        assert!(theoretical_correlation(th, 0.0, 1.0).abs() < 1e-15);
+        assert!(theoretical_correlation(th).abs() < 1e-15);
     }
 }

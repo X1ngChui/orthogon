@@ -4,17 +4,16 @@
 //! upper-right one. Both axes share one gain: a pure tone is a vertical line at 0 % width, an
 //! ellipse with axis ratio `tan(θ/2)` in between and a circle at 100 %.
 //!
-//! The display shows the output low-passed at 100 Hz (24 dB/oct, or at the focus high edge
-//! when that is lower), so the harmonics of a bass line do not bend the shape: for a sum of
-//! tones the trajectory is legitimately not a circle. The trace fades with age like a phosphor
+//! The display shows the output low-passed at 100 Hz (24 dB/oct), so the harmonics of a bass
+//! line do not bend the shape: for a sum of tones the trajectory is legitimately not a circle. The trace fades with age like a phosphor
 //! screen, fully bright for the newest 60 ms (more than one period at 20 Hz) so a periodic
 //! signal shows no open end.
 
 use super::theme::{self, ACCENT, COOL, GRID, TEXT_FAINT, TRACK};
 use crate::telemetry::{Feed, scope_step};
 use egui::{Align2, Pos2, Shape, Stroke, Ui, pos2, vec2};
-use orthogon_dsp::iir::sections::Biquad;
 use std::collections::VecDeque;
+use std::f64::consts::{PI, SQRT_2};
 
 /// Cut-off of the display low-pass in Hz.
 pub const LOWPASS_HZ: f64 = 100.0;
@@ -23,34 +22,49 @@ const BRIGHT_S: f64 = 0.060;
 /// Age at which the trace has faded out, in seconds.
 const FADE_S: f64 = 0.150;
 
+/// Coefficients `[b0, b1, b2, a1, a2]` of a second-order Butterworth low-pass (bilinear,
+/// prewarped) at `fc` Hz for the sample rate `rate`.
+fn butterworth_lowpass(fc: f64, rate: f64) -> [f64; 5] {
+    let k = (PI * fc / rate).tan();
+    let norm = 1.0 / (1.0 + SQRT_2 * k + k * k);
+    let b0 = k * k * norm;
+    [
+        b0,
+        2.0 * b0,
+        b0,
+        2.0 * (k * k - 1.0) * norm,
+        (1.0 - SQRT_2 * k + k * k) * norm,
+    ]
+}
+
 /// Two cascaded Butterworth sections (a fourth-order Linkwitz–Riley low-pass) per channel.
 #[derive(Debug, Clone, Copy)]
 struct Lowpass {
     key: (f64, f64),
-    sections: [Biquad; 2],
+    coeffs: [f64; 5],
     state: [[f64; 2]; 4],
 }
 
 impl Lowpass {
     fn new(rate: f64, fc: f64) -> Self {
-        let s = Biquad::butter2_lowpass(fc, rate);
         Self {
             key: (rate, fc),
-            sections: [s, s],
+            coeffs: butterworth_lowpass(fc, rate),
             state: [[0.0; 2]; 4],
         }
     }
 
     /// Filters one (left, right) frame (transposed direct form II per section and channel).
     fn run(&mut self, frame: [f32; 2]) -> [f32; 2] {
+        let [b0, b1, b2, a1, a2] = self.coeffs;
         let mut out = [0.0f32; 2];
         for (ch, x) in frame.into_iter().enumerate() {
             let mut v = f64::from(x);
-            for (k, s) in self.sections.iter().enumerate() {
+            for k in 0..2 {
                 let z = &mut self.state[2 * ch + k];
-                let y = s.b0 * v + z[0];
-                z[0] = s.b1 * v - s.a1 * y + z[1];
-                z[1] = s.b2 * v - s.a2 * y;
+                let y = b0 * v + z[0];
+                z[0] = b1 * v - a1 * y + z[1];
+                z[1] = b2 * v - a2 * y;
                 v = y;
             }
             out[ch] = v as f32;
@@ -90,12 +104,12 @@ fn to_screen(frame: [f32; 2]) -> egui::Vec2 {
 }
 
 impl Scope {
-    /// Takes the samples received since the last frame and low-passes them at `fc` Hz.
-    pub fn update(&mut self, feed: &mut Feed, sample_rate: f64, fc: f64) {
+    /// Takes the samples received since the last frame and low-passes them.
+    pub fn update(&mut self, feed: &mut Feed, sample_rate: f64) {
         self.rate = sample_rate / scope_step(sample_rate) as f64;
         self.incoming.clear();
         feed.drain_scope(&mut self.incoming);
-        self.push(fc);
+        self.push(LOWPASS_HZ);
     }
 
     /// Adds raw frames directly (for tests).
@@ -241,13 +255,13 @@ impl Scope {
 mod tests {
     use super::*;
     use crate::engine::Engine;
-    use crate::params::{EngineChoice, OrthogonParams};
+    use crate::params::OrthogonParams;
     use crate::telemetry;
     use crate::transport::TransportInfo;
 
     /// Runs the engine on a 60 Hz sine at `width` % and returns the scope's trace for a unit
     /// circle at the origin.
-    fn trace(width: f32, engine_kind: EngineChoice) -> Vec<Pos2> {
+    fn trace(width: f32) -> Vec<Pos2> {
         use nice_plug::prelude::Param;
         let params = OrthogonParams::default();
         // Safety: the parameter object outlives the calls.
@@ -256,10 +270,6 @@ mod tests {
                 .width
                 .as_ptr()
                 ._internal_set_normalized_value(params.width.preview_normalized(width));
-            params
-                .engine
-                .as_ptr()
-                ._internal_set_normalized_value(params.engine.preview_normalized(engine_kind));
         }
         let fs = 48_000.0;
         let settings = params.settings();
@@ -281,44 +291,36 @@ mod tests {
             n += 512;
             engine.process(&mut l, &mut r, &settings, &transport);
             tap.feed(&l, &r, fs);
-            scope.update(&mut feed, fs, LOWPASS_HZ);
+            scope.update(&mut feed, fs);
         }
         scope.points(Pos2::ZERO, 1.0)
     }
 
     #[test]
     fn pure_tone_geometry() {
-        for engine in [EngineChoice::ZeroLatency, EngineChoice::LinearPhase] {
-            // 100 %: a circle (radius constant to 1 %).
-            let pts = trace(100.0, engine);
-            let r: Vec<f32> = pts.iter().map(|p| p.to_vec2().length()).collect();
-            let lo = r.iter().copied().fold(f32::INFINITY, f32::min);
-            let hi = r.iter().copied().fold(0.0f32, f32::max);
-            assert!(
-                lo / hi > 0.99,
-                "{engine:?}: 100 % is not a circle ({lo} … {hi})"
-            );
+        // 100 %: a circle (radius constant to 1 %).
+        let pts = trace(100.0);
+        let r: Vec<f32> = pts.iter().map(|p| p.to_vec2().length()).collect();
+        let lo = r.iter().copied().fold(f32::INFINITY, f32::min);
+        let hi = r.iter().copied().fold(0.0f32, f32::max);
+        assert!(lo / hi > 0.99, "100 % is not a circle ({lo} … {hi})");
 
-            // 50 %: an ellipse with side/mid axis ratio tan(22.5°).
-            let pts = trace(50.0, engine);
-            let x = pts.iter().map(|p| p.x.abs()).fold(0.0f32, f32::max);
-            let y = pts.iter().map(|p| p.y.abs()).fold(0.0f32, f32::max);
-            let want = (std::f32::consts::PI / 8.0).tan();
-            assert!(
-                (x / y / want - 1.0).abs() < 0.01,
-                "{engine:?}: 50 % axis ratio {}, expected {want}",
-                x / y
-            );
+        // 50 %: an ellipse with side/mid axis ratio tan(22.5°).
+        let pts = trace(50.0);
+        let x = pts.iter().map(|p| p.x.abs()).fold(0.0f32, f32::max);
+        let y = pts.iter().map(|p| p.y.abs()).fold(0.0f32, f32::max);
+        let want = (std::f32::consts::PI / 8.0).tan();
+        assert!(
+            (x / y / want - 1.0).abs() < 0.01,
+            "50 % axis ratio {}, expected {want}",
+            x / y
+        );
 
-            // 0 %: a vertical line.
-            let pts = trace(0.0, engine);
-            let x = pts.iter().map(|p| p.x.abs()).fold(0.0f32, f32::max);
-            let y = pts.iter().map(|p| p.y.abs()).fold(0.0f32, f32::max);
-            assert!(
-                x < 1e-3 * y,
-                "{engine:?}: 0 % is not a vertical line ({x} vs {y})"
-            );
-        }
+        // 0 %: a vertical line.
+        let pts = trace(0.0);
+        let x = pts.iter().map(|p| p.x.abs()).fold(0.0f32, f32::max);
+        let y = pts.iter().map(|p| p.y.abs()).fold(0.0f32, f32::max);
+        assert!(x < 1e-3 * y, "0 % is not a vertical line ({x} vs {y})");
     }
 
     #[test]

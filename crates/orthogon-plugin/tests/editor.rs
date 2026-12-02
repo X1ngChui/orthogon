@@ -1,6 +1,6 @@
 //! Editor tests, run headless (`preview::Headless`) with the real parameter objects:
 //!
-//! * every host parameter has a control (main view and advanced drawer, both engines);
+//! * every host parameter has a control (main view and advanced drawer);
 //! * layout at every combination of Windows display scale (100–200 %) and UI scale
 //!   (75–250 %): nothing outside the canvas, no two texts overlap, every text inside one
 //!   layout region (top bar, a section, status bar);
@@ -10,10 +10,10 @@
 
 use egui::epaint::{Primitive, Shape};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2};
-use nice_plug::prelude::{Param, Params};
+use nice_plug::prelude::Params;
 use orthogon_plugin::editor;
 use orthogon_plugin::engine::Engine;
-use orthogon_plugin::params::{EngineChoice, MonitorChoice, OrthogonParams};
+use orthogon_plugin::params::{OrientationChoice, OrthogonParams, ToleranceChoice};
 use orthogon_plugin::presets::Library;
 use orthogon_plugin::preview::{Headless, Host};
 use orthogon_plugin::telemetry;
@@ -35,14 +35,6 @@ fn headless(tag: &str) -> (Arc<OrthogonParams>, Host, Headless, Library) {
     let library = temp_library(tag);
     ui.state_mut().set_library(library.clone());
     (params, host, ui, library)
-}
-
-fn set<P: Param>(p: &P, v: P::Plain) {
-    // Safety: the parameter object outlives the call.
-    unsafe {
-        p.as_ptr()
-            ._internal_set_normalized_value(p.preview_normalized(v));
-    }
 }
 
 fn press(at: Pos2, pressed: bool) -> Event {
@@ -76,21 +68,15 @@ fn every_parameter_has_a_control() {
     let (params, _host, mut ui, _lib) = headless("controls");
     let all: BTreeSet<String> = params.param_map().into_iter().map(|p| p.0).collect();
     let mut drawn = BTreeSet::new();
-    for engine in [EngineChoice::LinearPhase, EngineChoice::ZeroLatency] {
-        set(&params.engine, engine);
-        for advanced in [false, true] {
-            if advanced {
-                ui.state_mut().toggle_advanced();
-            }
-            drawn.extend(
-                ui.step(1.0 / 60.0, Vec::new())
-                    .into_iter()
-                    .map(String::from),
-            );
-            if advanced {
-                ui.state_mut().toggle_advanced();
-            }
+    for advanced in [false, true] {
+        if advanced {
+            ui.state_mut().toggle_advanced();
         }
+        drawn.extend(
+            ui.step(1.0 / 60.0, Vec::new())
+                .into_iter()
+                .map(String::from),
+        );
     }
     let missing: Vec<_> = all.difference(&drawn).collect();
     let unknown: Vec<_> = drawn.difference(&all).collect();
@@ -135,21 +121,20 @@ fn layout_has_no_overlaps_at_any_display_and_ui_scale() {
     for display in [1.0f32, 1.25, 1.5, 1.75, 2.0] {
         for &zoom in &editor::SCALES {
             let ppp = display * zoom as f32 / 100.0;
-            for (advanced, focus, exact) in [
-                (false, false, false),
-                (false, true, false),
-                (true, true, false),
-                (true, false, true),
-            ] {
-                set(&params.focus, focus);
-                set(
-                    &params.engine,
-                    if exact {
-                        EngineChoice::LinearPhase
+            for (advanced, mono) in [(false, false), (false, true), (true, false)] {
+                // Safety: the parameter object outlives the call.
+                unsafe {
+                    use nice_plug::prelude::Param;
+                    let v = if mono {
+                        orthogon_plugin::params::MonitorChoice::Mono
                     } else {
-                        EngineChoice::ZeroLatency
-                    },
-                );
+                        orthogon_plugin::params::MonitorChoice::Stereo
+                    };
+                    params
+                        .monitor
+                        .as_ptr()
+                        ._internal_set_normalized_value(params.monitor.preview_normalized(v));
+                }
                 if advanced {
                     ui.state_mut().toggle_advanced();
                 }
@@ -158,24 +143,28 @@ fn layout_has_no_overlaps_at_any_display_and_ui_scale() {
                 let (mut out, _) = ui.frame(ppp, 1.0 / 60.0, Vec::new());
                 out.textures_delta.clear();
                 let case = format!(
-                    "display {display}, UI {zoom} %, advanced {advanced}, focus {focus}, \
-                     phase-exact {exact}"
+                    "display {display}, UI {zoom} %, advanced {advanced}, mono monitor {mono}"
                 );
 
-                // Nothing outside the canvas (allowing for the anti-aliasing feather).
+                // Nothing outside the canvas, allowing 1.5 physical pixels for the anti-aliasing
+                // feather and the rounding of a canvas that is not a whole number of pixels.
                 let prims = ui.context().tessellate(out.shapes.clone(), ppp);
                 for p in &prims {
                     if let Primitive::Mesh(m) = &p.primitive {
                         for v in &m.vertices {
                             let dx = (-v.pos.x).max(v.pos.x - editor::WIDTH);
                             let dy = (-v.pos.y).max(v.pos.y - editor::HEIGHT);
-                            assert!(dx.max(dy) <= 1.0, "{case}: drawing outside the canvas");
+                            assert!(
+                                dx.max(dy) <= 1.5 / ppp,
+                                "{case}: drawing outside the canvas at {:?}",
+                                v.pos
+                            );
                         }
                     }
                 }
 
                 let t = texts(&out.shapes);
-                assert!(t.len() > 25, "{case}: only {} texts found", t.len());
+                assert!(t.len() > 20, "{case}: only {} texts found", t.len());
                 // Every text inside one layout region.
                 for (r, s) in &t {
                     let inside = regions.iter().any(|g| g.expand(0.5).contains_rect(*r));
@@ -199,7 +188,7 @@ fn layout_has_no_overlaps_at_any_display_and_ui_scale() {
             }
         }
     }
-    assert_eq!(checked, 5 * editor::SCALES.len() * 4);
+    assert_eq!(checked, 5 * editor::SCALES.len() * 3);
 }
 
 #[test]
@@ -211,17 +200,17 @@ fn help_bar_is_empty_unless_a_control_is_hovered() {
         out.textures_delta.clear();
         texts(&out.shapes)
             .into_iter()
-            .filter(|(r, _)| r.top() > 452.0 && r.right() < 700.0)
+            .filter(|(r, _)| r.top() > 420.0 && r.right() < 456.0)
             .count()
     };
     assert_eq!(status_texts(&mut ui, vec![]), 0, "help shown by default");
     // Hovering the width knob shows help; leaving clears it.
     assert_eq!(
-        status_texts(&mut ui, vec![Event::PointerMoved(pos2(74.0, 360.0))]),
+        status_texts(&mut ui, vec![Event::PointerMoved(pos2(80.0, 336.0))]),
         1
     );
     assert_eq!(
-        status_texts(&mut ui, vec![Event::PointerMoved(pos2(232.0, 24.0))]),
+        status_texts(&mut ui, vec![Event::PointerMoved(pos2(180.0, 42.0))]),
         0
     );
     assert_eq!(status_texts(&mut ui, vec![Event::PointerGone]), 0);
@@ -233,18 +222,17 @@ fn mouse_and_keyboard_input_reach_parameters_and_presets() {
     ui.step(1.0 / 60.0, Vec::new());
 
     // Next preset: "Club sub".
-    click(&mut ui, pos2(336.0, 24.0));
+    click(&mut ui, pos2(230.0, 24.0));
     assert_eq!(params.preset_ref().name, "Club sub");
     assert_eq!(params.width.value(), 80.0);
     assert_eq!(params.level_law.value(), 0.0);
-    assert!(params.focus.value());
 
     // Mono/stereo priority: click the centre detent ("Balanced").
-    click(&mut ui, pos2(217.0, 360.0));
+    click(&mut ui, pos2(273.0, 348.0));
     assert_eq!(params.level_law.value(), 0.5);
 
     // Drag the width knob down by 44 points: 0.2 of its range, less egui's drag threshold.
-    let c = pos2(74.0, 360.0);
+    let c = pos2(80.0, 336.0);
     ui.step(1.0 / 60.0, vec![Event::PointerMoved(c)]);
     ui.step(1.0 / 60.0, vec![press(c, true)]);
     for k in 1..=11 {
@@ -257,17 +245,16 @@ fn mouse_and_keyboard_input_reach_parameters_and_presets() {
     let w = params.width.value();
     assert!((60.0..63.0).contains(&w), "width after the drag: {w}");
 
-    // Advanced drawer, phase-exact mode on.
-    click(&mut ui, pos2(767.0, 466.0));
-    click(&mut ui, pos2(36.0, 340.0));
-    assert_eq!(params.engine.value(), EngineChoice::LinearPhase);
-    // Phase match on: the monitor becomes Reference.
-    click(&mut ui, pos2(776.0, 340.0));
-    assert_eq!(params.monitor.value(), MonitorChoice::Reference);
+    // Advanced drawer: swap sides on, precision "Highest".
+    click(&mut ui, pos2(510.0, 434.0));
+    click(&mut ui, pos2(36.0, 328.0));
+    assert_eq!(params.orientation.value(), OrientationChoice::RightLeads);
+    click(&mut ui, pos2(606.0, 393.0));
+    assert_eq!(params.fir_tolerance.value(), ToleranceChoice::Db0p01);
 
     // "…" menu → "Save as…" → type a name → Enter.
-    click(&mut ui, pos2(666.0, 24.0));
-    click(&mut ui, pos2(700.0, 56.0));
+    click(&mut ui, pos2(522.0, 24.0));
+    click(&mut ui, pos2(560.0, 56.0));
     ui.step(1.0 / 60.0, vec![Event::Text("Test preset".into())]);
     ui.step(1.0 / 60.0, vec![key(Key::Enter)]);
     ui.step(1.0 / 60.0, vec![]);
@@ -277,12 +264,14 @@ fn mouse_and_keyboard_input_reach_parameters_and_presets() {
     let saved = &lib.list()[0];
     assert_eq!(saved.values.width, params.width.value());
 
-    // Loading another preset (previous: the last factory preset) restores musical settings
-    // only: the engine and the monitor stay.
-    click(&mut ui, pos2(308.0, 24.0));
+    // Loading another preset (previous: the last factory preset) restores the musical settings
+    // only: the precision, and so the latency, stays.
+    click(&mut ui, pos2(202.0, 24.0));
     assert_eq!(params.preset_ref().name, "Classic quadrature");
-    assert_eq!(params.engine.value(), EngineChoice::LinearPhase);
-    assert_eq!(params.monitor.value(), MonitorChoice::Reference);
+    assert_eq!(params.mono_phase.value(), 45.0);
+    assert_eq!(params.level_law.value(), 1.0);
+    assert_eq!(params.orientation.value(), OrientationChoice::LeftLeads);
+    assert_eq!(params.fir_tolerance.value(), ToleranceChoice::Db0p01);
     let _ = std::fs::remove_dir_all(lib.dir());
 }
 
@@ -300,32 +289,23 @@ fn engine_reports_updating_until_a_change_is_applied() {
     engine.process(&mut l, &mut r, &settings, &transport);
     assert!(!engine.status().updating, "idle engine reports updating");
 
-    for engine_kind in [
-        orthogon_dsp::Engine::LinearPhase,
-        orthogon_dsp::Engine::ZeroLatency,
-    ] {
-        settings.engine = engine_kind;
-        settings.focus = orthogon_dsp::design::FocusSpec {
-            low_hz: Some(40.0),
-            high_hz: Some(200.0),
-            slope: orthogon_dsp::design::FocusSlope::Db24,
-        };
+    for edge in [30.0, 12.0] {
+        settings.fir_edge_hz = edge;
         engine.process(&mut l, &mut r, &settings, &transport);
         assert!(
             engine.status().updating,
-            "{engine_kind:?}: change not reported"
+            "fe {edge} Hz: change not reported"
         );
-        // Up to 2 s: design, warm-up (zero latency) and fades.
-        let mut done = None;
-        for k in 0..(2 * 48_000 / 512) {
+        // Up to 1 s: design and fades.
+        let mut done = false;
+        for _ in 0..(48_000 / 512) {
             engine.wait_for_designer();
             engine.process(&mut l, &mut r, &settings, &transport);
             if !engine.status().updating {
-                done = Some(k);
+                done = true;
                 break;
             }
         }
-        assert!(done.is_some(), "{engine_kind:?}: still updating after 2 s");
-        assert_eq!(engine.engine(), engine_kind);
+        assert!(done, "fe {edge} Hz: still updating after 1 s");
     }
 }

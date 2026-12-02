@@ -68,8 +68,8 @@ increase $c$ by $10^(-4)$ and repeat.
 
 === Effect of amplitude error
 
-Replacing $cal(H)$ by $cal(H)_N$ scales $g_S$ by $A(omega)$:
-$tan(Theta_"eff"\/2) = A(omega) tan(Theta\/2)$. The error changes only the local width; by
+Replacing $cal(H)$ by $cal(H)_N$ scales $g_S$ by $A(omega)$: the effective width
+$theta_"eff"$ satisfies $tan(theta_"eff"\/2) = A(omega) tan(theta\/2)$. The error changes only the local width; by
 @thm:fir-exact it never creates a level difference and never touches the mono fold-down. Below
 $f_e$ the processor narrows smoothly to mono at DC (@fig:fir-amplitude). The windowed design
 overshoots slightly just below $f_e$ (about $A = 1.023$ at 0.1 dB), i.e. $rho >= -0.023$ in a narrow
@@ -84,49 +84,52 @@ kernel amplitudes (@ch:verification).
   (b) Effective width $2 arctan A(omega)$ at $theta = 90 degree$, $lambda = 0$.],
 ) <fig:fir-amplitude>
 
-== Focus kernels <sec:focus-kernels>
-
-Two zero-phase kernels of length $N$ realise the normalised profile: $a$ with amplitude
-$alpha_a approx tilde(W)$ and $b$ with $-j op("sgn")(omega) A_b$, $A_b approx tilde(W)$. They are
-designed by frequency sampling: sample $tilde(W)$ on an FFT grid of size
-$L_f = 2^(ceil(log_2 8N))$ (with $tilde(W)(0) = 0$ when $f_L$ is on, and the $b$ spectrum zero at
-DC and Nyquist), inverse-transform, centre circularly at $D$, and apply $w_beta$:
-$ a = w_beta dot ("IDFT"{tilde(W)} "centred"), quad b = w_beta dot ("IDFT"{-j op("sgn")(omega) tilde(W)} "centred"). $
-The centred IDFTs are symmetric resp. antisymmetric up to rounding; the implementation then
-symmetrises the taps exactly ($a[D plus.minus k] <- (a[D+k] + a[D-k])\/2$, and likewise for $b$
-with a sign), which removes only $O(epsilon)$ asymmetry and makes @thm:fir-exact hold bit for
-bit. For 30–250 Hz, 24 dB/oct, $N = 5871$ at 48 kHz the approximation error is
-$max abs(alpha_a - tilde(W)) approx max abs(A_b - tilde(W)) approx 0.023$, at the 30 Hz edge where
-the profile is steepest.
-
 == Engine equations and exactness
 
-With pure delay $z^(-D)$, kernels $h$, $a$, $b$, source $x$, input side $S_"in"$ and
+With pure delay $z^(-D)$, the Hilbert kernel $h$, source $x$, input side $S_"in"$ and
 sample-wise gains, the engine computes
-$ M &= cos phi_0 (z^(-D) x + (g_M - 1) a * x) + sin phi_0 (h * x + (g_M - 1) b * x), \
-  S &= sigma g_S (cos phi_0 thin b * x - sin phi_0 thin a * x) + kappa (cos phi_0 thin z^(-D) S_"in" + sin phi_0 thin h * S_"in"). $ <eq:fir-ms>
-These follow from @eq:law with $cal(P)_"ref" = z^(-D)$, $cal(H) tilde(cal(W)) -> b$,
-$tilde(cal(W)) -> a$, $cal(H) -> h$ and $cal(H) b approx -a$ (since $cal(H)^2 = -cal(I)$). With the
-focus off, $a = delta[n - D]$ and $b = h$, and the engine needs only $h * x$ (and $h * S_"in"$
-when $kappa sin phi_0 != 0$).
+$ M &= g_M (cos phi_0 thin z^(-D) x + sin phi_0 thin h * x), \
+  S &= sigma g_S (cos phi_0 thin h * x - sin phi_0 thin z^(-D) x) + kappa (cos phi_0 thin z^(-D) S_"in" + sin phi_0 thin h * S_"in"). $ <eq:fir-ms>
+These follow from @eq:law with $cal(P)_"ref" = z^(-D)$, $cal(R)_(phi_0) = cos phi_0 cal(I) + sin phi_0 cal(H)$,
+$cal(H) -> h$ and $cal(H) h approx -z^(-D)$ (since $cal(H)^2 = -cal(I)$). The engine needs $h * x$,
+and $h * S_"in"$ only when $kappa sin phi_0 != 0$.
 
 #theorem(title: [Exactness by symmetry])[
-Let $phi_0 = 0$ and $kappa = 0$. Whatever the design errors in $a$, $b$, $h$, as long as $a$
-is symmetric and $b$ antisymmetric about $D$:
+Let $phi_0 = 0$ and $kappa = 0$. Whatever the design error in $h$, as long as $h$ is
+antisymmetric about $D$:
 (i) $op("ILD")(omega) = 0$ at every frequency, for every input and parameter value;
-(ii) the mono fold-down equals $x[n - D] + (g_M - 1)(a * x)[n]$; for $lambda = 0$ it is
-exactly $x[n - D]$, also under arbitrary automation of $theta$, $sigma$ and $kappa$.
+(ii) the mono fold-down equals $g_M x[n - D]$; for $lambda = 0$ it is exactly $x[n - D]$, also
+under arbitrary automation of $theta$, $sigma$ and $kappa$.
 ] <thm:fir-exact>
 
-#proof[A symmetric kernel has response $e^(-j omega D) alpha(omega)$ and an antisymmetric one
-$-j e^(-j omega D) beta(omega)$ with $alpha$, $beta$ real (@lem:type3). Hence
-$M = e^(-j omega D)(1 + (g_M - 1) alpha_a) X$ and $S = -j sigma g_S e^(-j omega D) beta_b X$, so
+#proof[The antisymmetric kernel has response $-j e^(-j omega D) A(omega)$ with $A$ real
+(@lem:type3). Hence $M = g_M e^(-j omega D) X$ and $S = -j sigma g_S e^(-j omega D) A X$, so
 $M overline(S)$ is purely imaginary and $op("ILD") = 0$ by @thm:characterisation. (ii) follows
 from @eq:fir-ms and @prop:automation (the $kappa$ term belongs to $S$).]
 
-#remark[For $phi_0 != 0$, quadrature is exact where $A_h = 1$ and $A_b = alpha_a$, i.e. above
-$f_e$ up to the design tolerances. Below $f_e$ the Hilbert terms vanish and the mono magnitude
-tends to $abs(cos phi_0)$: a rotation cannot be realised where the Hilbert kernel does not reach.]
+#remark[For $phi_0 != 0$, quadrature is exact where $A = 1$, i.e. above $f_e$ up to the design
+tolerance. Below $f_e$ the Hilbert terms vanish and the mono magnitude tends to
+$g_M abs(cos phi_0)$: a rotation cannot be realised where the Hilbert kernel does not reach.]
+
+== A time–frequency bound
+
+The latency of this engine is not an artefact of the design method: every realisation of
+accurate quadrature down to $f_e$ pays a delay or a dispersion of order $1\/f_e$.
+
+#proposition(title: [No free lunch])[
+Let $U$, $V$ be stable real-coefficient rational filters that do not vanish on $[0, omega_e]$. If
+$abs(arg(V\/U)(omega_e) + pi\/2) <= epsilon$ (mod $pi$), then
+$ sup_(0 <= omega <= omega_e) abs(tau_V (omega) - tau_U (omega)) >= (pi\/2 - epsilon)/omega_e " samples" = (1/4 - epsilon/(2 pi)) 1/f_e " seconds". $
+] <prop:uncertainty>
+
+#proof[Real coefficients make $U(1)$, $V(1)$ real, so $arg(V\/U)(0) in {0, pi}$. A continuous
+branch $theta.alt = arg V - arg U$ exists because neither filter vanishes, and
+$theta.alt(omega_e) - theta.alt(0) = -integral_0^(omega_e) (tau_V - tau_U) dif omega$ has modulus at
+least $pi\/2 - epsilon$; bound the integral by $omega_e$ times the supremum.]
+
+At $f_e = 10$ Hz the bound is about 25 ms: a recursive (zero-latency) all-pass pair must disperse
+the mid path by that much (@app:alternatives). The linear-phase engine avoids the hypothesis (its
+Hilbert kernel vanishes at DC) and pays with a pure delay of the same order, $c_delta\/f_e$.
 
 == Partitioned convolution and latency <sec:upols>
 
@@ -160,8 +163,8 @@ $ D_"tot" = D + B, $
 $61.2 + 5.3 = 66.5$ ms at the defaults (48 kHz, $f_e = 20$ Hz, $0.1$ dB).
 
 *Lazy evaluation.* Each convolution output of the current block is computed on its first use,
-and only if its gain is non-zero somewhere in the chunk being rendered (e.g. focus on,
-$lambda = 0$, $phi_0 = 0$ needs only $b * x$). The FDLs change only at block boundaries, so a
+and only if its gain is non-zero somewhere in the chunk being rendered (e.g. with $phi_0 = 0$
+and $kappa = 0$ only $h * x$ is needed, and at width 0 none). The FDLs change only at block boundaries, so a
 deferred evaluation gives exactly the same result as an eager one; a gain that becomes non-zero
 in the middle of a block triggers the evaluation at that moment.
 
@@ -171,8 +174,8 @@ variant) resets its input history whenever the impulse response changes, so ever
 crossfade would produce up to 0.7 s of wrong side signal unless the new convolver were first
 replayed from a stored input history; it also needs one convolver per kernel and input, all
 running continuously. `rt-fft-convolver` is f32-only in its partitioned engines. The own
-convolver shares the FDLs between kernels, crossfades kernel sets without priming, and skips
-unused kernels. Partitioning is uniform for simplicity; its worst-case cost is reported in
+convolver shares the FDLs between the two inputs and kernel sets, crossfades kernel sets without
+priming, and skips unused convolutions. Partitioning is uniform for simplicity; its worst-case cost is reported in
 @ch:performance.]
 
 == SIMD data layout

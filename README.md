@@ -8,8 +8,8 @@ cancellation when the mix is folded to mono. Target: VST3 on Windows.
 
 | Path | Contents |
 |---|---|
-| `crates/orthogon-dsp` | DSP core with the linear-phase (FIR) and zero-latency (IIR) engines; no plug-in or GUI dependencies; unit and verification tests, benchmarks |
-| `crates/orthogon-plugin` | VST3 plug-in (nice-plug): parameters, engine, saved state; end-to-end tests through an in-process test host (CLAP entry point in test builds only) |
+| `crates/orthogon-dsp` | DSP core: the linear-phase (FIR) engine; no plug-in or GUI dependencies; unit and verification tests, benchmarks |
+| `crates/orthogon-plugin` | VST3 plug-in (nice-plug): parameters, engine, saved state, editor (egui), presets; end-to-end and editor tests (CLAP entry point in test builds only); preview app (`--example preview`) |
 | `tools/orthogon-tools` | FIR length calibration, figure data, verification and benchmark reports, plug-in bundles |
 | `tools/vectors` | Generator for reference test vectors |
 | `tools/figures` | Renders the design document's figures (SVG) |
@@ -23,6 +23,8 @@ cargo test --workspace                           # unit, verification and plug-i
 cargo bench -p orthogon-dsp --bench dsp          # benchmarks
 cargo deny check && cargo machete                # licence policy, unused dependencies
 cargo run --release -p orthogon-tools -- bundle  # target/bundled/Orthogon.vst3
+cargo run --release -p orthogon-plugin --example preview   # editor without a host
+cargo run --release -p orthogon-tools -- screenshot           # target/screenshots/*.png
 
 # Regenerate the design document's generated content, then build it
 # (ORTHOGON_VERIFY_DIR must be an absolute path):

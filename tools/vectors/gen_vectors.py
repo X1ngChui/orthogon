@@ -19,10 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "orthogon-spec-en", "scripts"))
 
 from firdesign import amplitude, hilbert_fir, kaiser_beta  # noqa: E402
-from firfocus import focus_W, kernels  # noqa: E402
 from firtable import ok  # noqa: E402
-from iirdesign import coefficients, ripple_rad  # noqa: E402
-from lr import lr_resp  # noqa: E402
 
 OUT = os.path.join(ROOT, "crates", "orthogon-dsp", "tests", "vectors", "spec_reference.json")
 
@@ -71,49 +68,6 @@ def main():
         "taps": [float(h[i]) for i in idx],
         "freqs": freqs,
         "amplitude": [float(a) for a in amplitude(h, freqs, fs)],
-    }
-
-    # Focus shape (unnormalised, LR4) and the frequency-sampled kernels (unnormalised).
-    ff = [5.0, 15.0, 30.0, 60.0, 86.6, 120.0, 250.0, 500.0, 2000.0]
-    w = focus_W(np.array(ff), fs, 30, 250)
-    a, b, _ = kernels(n, beta, fs, 30, 250)
-    out["focus"] = {
-        "f_low": 30.0,
-        "f_high": 250.0,
-        "freqs": ff,
-        "w": [float(x) for x in w],
-        "n": n,
-        "beta": float(beta),
-        "idx": idx,
-        "a": [float(a[i]) for i in idx],
-        "b": [float(b[i]) for i in idx],
-    }
-
-    # Elliptic quadrature pair (for the zero-latency engine, milestone M3).
-    out["iir"] = []
-    for f in (44100, 48000, 88200, 96000, 192000):
-        for fe in (5, 10, 20, 60):
-            for nn in (6, 9, 12, 16):
-                u, v = coefficients(nn, fe, f)
-                out["iir"].append(
-                    {
-                        "fs": f,
-                        "fe": fe,
-                        "n": nn,
-                        "u": [float(c) for c in u],
-                        "v": [float(c) for c in v],
-                        "eps_deg": float(np.degrees(ripple_rad(nn, fe, f))),
-                    }
-                )
-
-    # Linkwitz-Riley LR4 responses via cascaded biquads (M3).
-    lf = np.array([10.0, 20.0, 30.0, 45.0, 100.0, 1000.0])
-    lp, hp, ap = lr_resp(30, fs, lf)
-    out["lr4_30hz"] = {
-        "freqs": lf.tolist(),
-        "lp": [[float(z.real), float(z.imag)] for z in lp],
-        "hp": [[float(z.real), float(z.imag)] for z in hp],
-        "ap": [[float(z.real), float(z.imag)] for z in ap],
     }
 
     with open(OUT, "w", encoding="utf-8", newline="\n") as fh:

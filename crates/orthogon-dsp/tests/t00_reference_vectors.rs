@@ -6,8 +6,7 @@ mod common;
 
 use common::Rand;
 use orthogon_dsp::design::{
-    FirTolerance, FocusSlope, FocusSpec, HilbertDesign, antisymmetric_amplitude, focus_kernels,
-    kaiser_window, max_amplitude_error,
+    FirTolerance, HilbertDesign, antisymmetric_amplitude, kaiser_window, max_amplitude_error,
 };
 use serde_json::Value;
 use std::f64::consts::PI;
@@ -87,43 +86,6 @@ fn hilbert_kernel_matches_reference() {
     for (f, ar) in f64s(&v["freqs"]).into_iter().zip(f64s(&v["amplitude"])) {
         let a = antisymmetric_amplitude(&h, 2.0 * PI * f / 48_000.0);
         assert!((a - ar).abs() <= 1e-12, "A({f} Hz): {a} vs {ar}");
-    }
-}
-
-#[test]
-fn focus_shape_and_kernels_match_reference() {
-    let v = &vectors()["focus"];
-    let spec = FocusSpec {
-        low_hz: Some(v["f_low"].as_f64().unwrap()),
-        high_hz: Some(v["f_high"].as_f64().unwrap()),
-        slope: FocusSlope::Db24,
-    };
-    // The reference evaluates W through scipy's cascaded biquad responses (real(HP/AP)), whose
-    // Linkwitz–Riley identities hold only to ~1e-11 in double precision; ours is the exact
-    // bilinear form tan(πf/fs)/tan(πf_c/fs). Agreement is therefore checked to 1e-10.
-    for (f, wr) in f64s(&v["freqs"]).into_iter().zip(f64s(&v["w"])) {
-        let w = spec.shape(f, 48_000.0);
-        assert!((w - wr).abs() <= 1e-10, "W({f} Hz): {w} vs {wr}");
-    }
-    // The reference kernels are unnormalised; ours are divided by the peak W_max.
-    let n = v["n"].as_u64().unwrap() as usize;
-    let k = focus_kernels(&spec, 48_000.0, n, v["beta"].as_f64().unwrap());
-    let scale = k.peak.value;
-    for ((i, ar), br) in usizes(&v["idx"])
-        .into_iter()
-        .zip(f64s(&v["a"]))
-        .zip(f64s(&v["b"]))
-    {
-        assert!(
-            (k.a[i] * scale - ar).abs() <= 1e-12,
-            "a[{i}]: {} vs {ar}",
-            k.a[i] * scale
-        );
-        assert!(
-            (k.b[i] * scale - br).abs() <= 1e-12,
-            "b[{i}]: {} vs {br}",
-            k.b[i] * scale
-        );
     }
 }
 

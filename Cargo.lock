@@ -1753,11 +1753,9 @@ name = "orthogon-tools"
 version = "0.1.0"
 dependencies = [
  "egui",
- "nice-plug",
  "orthogon-dsp",
  "orthogon-plugin",
  "png",
- "realfft",
  "serde_json",
 ]
 

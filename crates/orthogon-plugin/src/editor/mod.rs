@@ -1,18 +1,16 @@
 //! The editor (egui through `nice-plug-egui`).
 //!
-//! One fixed canvas of 960 × 480 points, enlarged as a whole by the UI scale (75–250 %, on
+//! One fixed canvas of 680 × 448 points, enlarged as a whole by the UI scale (75–250 %, on
 //! top of the system's display scale; decision D35):
 //!
-//! * top bar: product mark, preset browser (previous/next, list, save, more), the monitoring
-//!   label while a listening aid or Phase match is on, latency (phase-exact mode only) or
-//!   "Updating…", the settings (gear) menu with the editor size;
-//! * three sections, each a display above the controls it reflects:
+//! * top bar: product mark, preset browser (previous/next, list, save, more), latency (or
+//!   "Updating…" while a change is applied), the settings (gear) menu with the editor size;
+//! * two sections, each a display above the controls it reflects:
 //!   - stereo image: quadrature scope and correlation; width and mono/stereo priority;
-//!   - width across frequency: the plot; the focus band;
-//!   - output: meters; output level and monitor;
+//!   - output: meters; output level and monitor (with a label while a listening aid is on);
 //! * the advanced drawer covers the controls row while open (the displays stay visible):
-//!   engine (phase-exact mode, accurate down to, precision), stereo (swap sides, keep
-//!   original stereo, source, phase rotation), companion tracks (phase match);
+//!   stereo (swap sides, keep original stereo, source, phase rotation) and accuracy
+//!   (accurate down to, precision);
 //! * status bar: hover help (empty unless a control is hovered), advanced, bypass.
 //!
 //! No theoretical or derived values are shown, only controls, meters and plain-language
@@ -20,14 +18,13 @@
 //! to the host as an automation gesture.
 
 mod meters;
-mod plot;
 mod scope;
 pub mod theme;
 mod widgets;
 
 use crate::params::{
-    EngineChoice, MonitorChoice, OrientationChoice, OrthogonParams, PresetRef, ToleranceChoice,
-    description, level_law_text,
+    MonitorChoice, OrientationChoice, OrthogonParams, PresetRef, ToleranceChoice, description,
+    level_law_text,
 };
 use crate::presets::{self, Library, Musical, Preset};
 use crate::telemetry::{Feed, Status};
@@ -41,30 +38,30 @@ use theme::{ACCENT, COOL, TEXT, TEXT_DIM, TEXT_FAINT};
 use widgets::{Env, KnobStyle, SegStyle};
 
 /// Canvas width in points at 100 %.
-pub const WIDTH: f32 = 960.0;
+pub const WIDTH: f32 = 680.0;
 /// Canvas height in points at 100 %.
-pub const HEIGHT: f32 = 480.0;
+pub const HEIGHT: f32 = 448.0;
 /// UI scales offered, in percent.
 pub const SCALES: [u32; 7] = [75, 100, 125, 150, 175, 200, 250];
 
 const TOP: f32 = 48.0;
 const SECTION_TOP: f32 = 56.0;
-const SECTION_BOTTOM: f32 = 444.0;
+const SECTION_BOTTOM: f32 = 412.0;
 /// Divider between the displays and the controls.
-const DIVIDER: f32 = 300.0;
-const STATUS_TOP: f32 = 452.0;
-const A: (f32, f32) = (12.0, 308.0);
-const B: (f32, f32) = (316.0, 748.0);
-const C: (f32, f32) = (756.0, 948.0);
+const DIVIDER: f32 = 290.0;
+const STATUS_TOP: f32 = 420.0;
+/// Stereo image section (x range).
+const A: (f32, f32) = (12.0, 400.0);
+/// Output section (x range).
+const C: (f32, f32) = (408.0, 668.0);
 
-/// The layout regions in points: top bar, the three sections, status bar. Every text lies
-/// inside one of them (the layout test checks this).
-pub fn regions() -> [Rect; 5] {
+/// The layout regions in points: top bar, the two sections, status bar. Every text lies inside
+/// one of them (the layout test checks this).
+pub fn regions() -> [Rect; 4] {
     let r = |x0, y0, x1, y1| Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
     [
         r(0.0, 0.0, WIDTH, TOP),
         r(A.0, SECTION_TOP, A.1, SECTION_BOTTOM),
-        r(B.0, SECTION_TOP, B.1, SECTION_BOTTOM),
         r(C.0, SECTION_TOP, C.1, SECTION_BOTTOM),
         r(0.0, STATUS_TOP, WIDTH, HEIGHT),
     ]
@@ -103,8 +100,8 @@ pub struct EditorState {
     menu: Menu,
     dialog: Option<Dialog>,
     scope: scope::Scope,
-    plot: plot::Plot,
     meters: meters::Meters,
+    correlation: meters::Correlation,
     status: Option<Status>,
     /// Structural parameter changed last by the user, and when.
     touched: Option<(&'static str, f64)>,
@@ -168,31 +165,26 @@ impl EditorState {
     }
 }
 
-const HELP_PREV: &str = "Previous preset.";
-const HELP_NEXT: &str = "Next preset.";
-const HELP_LIST: &str = "Choose a preset. An asterisk means the settings were changed since it \
+const HELP_PREV: &str = "Loads the previous preset.";
+const HELP_NEXT: &str = "Loads the next preset.";
+const HELP_LIST: &str = "Choose a preset; an asterisk means the settings were changed since it \
     was loaded.";
-const HELP_SAVE: &str = "Save the settings to the current user preset (factory presets: save as \
-    a new user preset).";
+const HELP_SAVE: &str = "Saves the settings to the current user preset (for a factory preset: \
+    saves them as a new user preset).";
 const HELP_MORE: &str = "Save as, rename or delete a user preset, or open the preset folder.";
+const HELP_USER_PRESET: &str = "A preset you saved.";
 const HELP_GEAR: &str = "Settings: editor size.";
 const HELP_SCALE: &str = "Editor size, on top of the system's display scale.";
-const HELP_ADVANCED: &str = "Expert settings: phase-exact mode, precision, swap sides, source, \
-    phase rotation and phase match.";
+const HELP_ADVANCED: &str = "Expert settings: swap sides, phase rotation, source, keep original \
+    stereo, accuracy and precision.";
 const HELP_SCOPE: &str = "The low end of the output: a vertical line is mono, a circle is the \
     full effect.";
-const HELP_CORRELATION: &str = "How alike the two channels are: +1 is mono, 0 is fully wide; \
-    red below zero means the mono sum is losing level.";
+const HELP_CORRELATION: &str = "How alike the two channels are: +1 is mono, 0 is fully wide, \
+    below 0 the mono sum starts to lose level.";
 const HELP_METERS: &str = "Output level of the left and right channels and of the mono sum (M).";
-const HELP_LATENCY: &str = "Latency of phase-exact mode; the host compensates it.";
-const HELP_LISTENING: &str = "A listening aid is on: this is not the normal output. It returns \
+const HELP_LATENCY: &str = "The delay Orthogon adds; the host compensates it automatically.";
+const HELP_LISTENING: &str = "A listening aid is on: this is not the normal output; it returns \
     to Stereo when the project is loaded.";
-const HELP_PHASE_MATCH_LABEL: &str = "Phase match is on: this track is not widened, only \
-    phase-matched to widened tracks.";
-const HELP_PHASE_MATCH: &str = "For other tracks such as a kick: no widening, only matches the \
-    phase of widened tracks in zero-latency mode.";
-const HELP_ENGINE_LATENCY: &str = "Exact phase for mixing and rendering, at the cost of the \
-    latency shown; off means zero latency for recording and playing live.";
 
 /// The egui application.
 pub struct OrthogonEditor {
@@ -293,14 +285,10 @@ pub fn draw(
     }
     let status = state.status;
     let fs = status.map_or(48_000.0, |s| s.sample_rate);
-    let settings = params.settings();
-    let scope_fc = match settings.focus.effective().high_hz {
-        Some(h) => h.min(scope::LOWPASS_HZ),
-        None => scope::LOWPASS_HZ,
-    };
-    state.scope.update(feed, fs, scope_fc);
+    state.scope.update(feed, fs);
     state.meters.update(feed.take_peaks(), now, dt);
     let correlation = feed.correlation();
+    state.correlation.update(correlation, now, dt);
     let updating = status.is_some_and(|s| s.updating);
     state.updating_since = if updating {
         state.updating_since.or(Some(now))
@@ -346,25 +334,9 @@ pub fn draw(
     );
 
     // Sections: displays.
-    let monitor = params.monitor.value();
     stereo_image(ui, &mut env, state, correlation, dt, &rect, &at);
-    widgets::panel(ui, rect(B.0, SECTION_TOP, B.1, SECTION_BOTTOM));
-    widgets::header(ui, at(B.0 + 12.0, 66.0), "Width across frequency", TEXT_DIM);
-    state
-        .plot
-        .draw(ui, &mut env, params, rect(360.0, 100.0, 736.0, 240.0), fs);
-    let out = rect(C.0, SECTION_TOP, C.1, SECTION_BOTTOM);
-    widgets::panel(ui, out);
-    widgets::header(ui, at(C.0 + 12.0, 66.0), "Output", TEXT_DIM);
-    let meter_rect = rect(C.0 + 6.0, 80.0, C.1 - 8.0, 292.0);
-    state.meters.draw(ui, meter_rect);
-    let r = ui.interact(meter_rect, ui.scope_id().with("meters"), Sense::hover());
-    env.hover_help(&r, HELP_METERS);
-    if matches!(monitor, MonitorChoice::Mono | MonitorChoice::Side) {
-        ui.painter()
-            .rect_stroke(out, 8.0, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
-    }
-    for (x0, x1) in [A, B, C] {
+    output(ui, &mut env, state, params, &rect, &at);
+    for (x0, x1) in [A, C] {
         let p = ui.painter();
         p.hline(
             at(x0 + 12.0, 0.0).x..=at(x1 - 12.0, 0.0).x,
@@ -375,7 +347,7 @@ pub fn draw(
 
     // Controls row, or the advanced drawer in its place.
     if state.advanced {
-        advanced(ui, &mut env, params, status, fs, &rect, &at);
+        advanced(ui, &mut env, params, &rect, &at);
     } else {
         controls(ui, &mut env, params, &rect, &at);
     }
@@ -457,15 +429,15 @@ fn top_bar(
         .as_ref()
         .is_none_or(|p| !p.values.matches(&Musical::capture(params)));
     let chevron = |dir: i8| move |ui: &Ui, c: Pos2, col| widgets::chevron(ui, c, dir, col);
-    let prev = rect(296.0, 12.0, 320.0, 36.0);
+    let prev = rect(190.0, 12.0, 214.0, 36.0);
     if widgets::icon_button(ui, env, "prev", prev, true, HELP_PREV, chevron(-1)) {
         step_preset(env, state, params, -1);
     }
-    let next = rect(324.0, 12.0, 348.0, 36.0);
+    let next = rect(218.0, 12.0, 242.0, 36.0);
     if widgets::icon_button(ui, env, "next", next, true, HELP_NEXT, chevron(1)) {
         step_preset(env, state, params, 1);
     }
-    let name_box = rect(354.0, 12.0, 590.0, 36.0);
+    let name_box = rect(248.0, 12.0, 446.0, 36.0);
     let response = ui.interact(name_box, ui.scope_id().with("preset-name"), Sense::click());
     env.hover_help(&response, HELP_LIST);
     if response.clicked() {
@@ -512,14 +484,14 @@ fn top_bar(
     if widgets::button(
         ui,
         env,
-        rect(596.0, 12.0, 646.0, 36.0),
+        rect(452.0, 12.0, 502.0, 36.0),
         "Save",
         false,
         HELP_SAVE,
     ) {
         save_preset(state, params, now(ui));
     }
-    let more = rect(652.0, 12.0, 680.0, 36.0);
+    let more = rect(508.0, 12.0, 536.0, 36.0);
     if widgets::icon_button(ui, env, "more", more, true, HELP_MORE, |ui, c, col| {
         for dx in [-5.0, 0.0, 5.0] {
             ui.painter().circle_filled(c + vec2(dx, 0.0), 1.4, col);
@@ -532,44 +504,22 @@ fn top_bar(
         };
     }
 
-    // Monitoring label.
-    let label = match params.monitor.value() {
-        MonitorChoice::Mono => Some(("Monitoring: Mono", ACCENT, HELP_LISTENING)),
-        MonitorChoice::Side => Some(("Monitoring: Side", ACCENT, HELP_LISTENING)),
-        MonitorChoice::Reference => Some(("Phase match", COOL, HELP_PHASE_MATCH_LABEL)),
-        MonitorChoice::Stereo => None,
-    };
-    if let Some((text, color, help)) = label {
-        let galley =
-            ui.painter()
-                .layout_no_wrap(text.to_string(), theme::font_semibold(10.5), color);
-        let pill = Rect::from_min_size(at(694.0, 14.0), vec2(galley.size().x + 20.0, 20.0));
-        let r = ui.interact(pill, ui.scope_id().with("monitor-pill"), Sense::hover());
-        env.hover_help(&r, help);
-        let p = ui.painter();
-        p.rect_filled(pill, 10.0, theme::fade(color, 0.16));
-        p.rect_stroke(pill, 10.0, Stroke::new(1.0, color), StrokeKind::Inside);
-        p.galley(pill.center() - galley.size() / 2.0, galley, color);
-    }
-
-    // Latency (phase-exact mode) or "Updating…".
-    let right = at(904.0, 24.0);
+    // Latency, or "Updating…" while a change is being applied.
+    let right = at(626.0, 24.0);
     if show_updating {
         let a = 0.55 + 0.35 * (env.time * 7.5).sin() as f32;
         ui.painter().text(
             right,
             Align2::RIGHT_CENTER,
             "Updating\u{2026}",
-            theme::font_medium(11.0),
+            theme::font_medium(10.5),
             theme::fade(ACCENT, a),
         );
-    } else if let Some(s) = status
-        && s.readouts.latency_samples > 0
-    {
+    } else if let Some(s) = status {
         let galley = ui.painter().layout_no_wrap(
             format!("{:.1} ms", s.readouts.latency_ms),
-            theme::font_medium(11.5),
-            TEXT_DIM,
+            theme::font(10.5),
+            TEXT_FAINT,
         );
         let r = Rect::from_min_size(
             right - vec2(galley.size().x, galley.size().y / 2.0),
@@ -577,9 +527,9 @@ fn top_bar(
         );
         let resp = ui.interact(r, ui.scope_id().with("latency"), Sense::hover());
         env.hover_help(&resp, HELP_LATENCY);
-        ui.painter().galley(r.min, galley, TEXT_DIM);
+        ui.painter().galley(r.min, galley, TEXT_FAINT);
     }
-    let gear = rect(912.0, 12.0, 940.0, 36.0);
+    let gear = rect(636.0, 12.0, 664.0, 36.0);
     if widgets::icon_button(ui, env, "gear", gear, true, HELP_GEAR, |ui, c, col| {
         widgets::gear(ui, c, 7.0, col)
     }) {
@@ -657,23 +607,63 @@ fn stereo_image(
 ) {
     widgets::panel(ui, rect(A.0, SECTION_TOP, A.1, SECTION_BOTTOM));
     widgets::header(ui, at(A.0 + 12.0, 66.0), "Stereo image", TEXT_DIM);
-    let center = at(160.0, 172.0);
-    state.scope.draw(ui, center, 70.0, dt);
+    let center = at(206.0, 160.0);
+    state.scope.draw(ui, center, 76.0, dt);
     let r = ui.interact(
-        Rect::from_center_size(center, vec2(150.0, 150.0)),
+        Rect::from_center_size(center, vec2(164.0, 164.0)),
         ui.scope_id().with("scope"),
         Sense::hover(),
     );
     env.hover_help(&r, HELP_SCOPE);
-    let bar = rect(76.0, 262.0, 244.0, 270.0);
-    meters::correlation_bar(ui, bar, correlation);
-    widgets::caption(ui, at(160.0, 278.0), "Correlation", TEXT_FAINT);
+    let bar = rect(96.0, 254.0, 316.0, 262.0);
+    state.correlation.draw(ui, bar, correlation);
+    widgets::caption(ui, at(206.0, 270.0), "Correlation", TEXT_FAINT);
     let r = ui.interact(
         bar.expand2(vec2(24.0, 8.0)),
         ui.scope_id().with("corr"),
         Sense::hover(),
     );
     env.hover_help(&r, HELP_CORRELATION);
+}
+
+fn output(
+    ui: &mut Ui,
+    env: &mut Env<'_>,
+    state: &mut EditorState,
+    params: &OrthogonParams,
+    rect: &RectFn<'_>,
+    at: &AtFn<'_>,
+) {
+    let out = rect(C.0, SECTION_TOP, C.1, SECTION_BOTTOM);
+    widgets::panel(ui, out);
+    widgets::header(ui, at(C.0 + 12.0, 66.0), "Output", TEXT_DIM);
+    let meter_rect = rect(C.0 + 8.0, 84.0, C.1 - 10.0, 280.0);
+    state.meters.draw(ui, meter_rect);
+    let r = ui.interact(meter_rect, ui.scope_id().with("meters"), Sense::hover());
+    env.hover_help(&r, HELP_METERS);
+    // Listening aids: amber outline and a label in the section header.
+    let label = match params.monitor.value() {
+        MonitorChoice::Mono => Some("Monitoring: Mono"),
+        MonitorChoice::Side => Some("Monitoring: Side"),
+        MonitorChoice::Stereo => None,
+    };
+    if let Some(text) = label {
+        ui.painter()
+            .rect_stroke(out, 8.0, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
+        let galley =
+            ui.painter()
+                .layout_no_wrap(text.to_string(), theme::font_semibold(10.0), ACCENT);
+        let pill = Rect::from_min_size(
+            at(C.1 - 12.0, 62.0) - vec2(galley.size().x + 18.0, 0.0),
+            vec2(galley.size().x + 18.0, 18.0),
+        );
+        let r = ui.interact(pill, ui.scope_id().with("monitor-pill"), Sense::hover());
+        env.hover_help(&r, HELP_LISTENING);
+        let p = ui.painter();
+        p.rect_filled(pill, 9.0, theme::fade(ACCENT, 0.16));
+        p.rect_stroke(pill, 9.0, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+        p.galley(pill.center() - galley.size() / 2.0, galley, ACCENT);
+    }
 }
 
 fn controls(
@@ -689,7 +679,7 @@ fn controls(
         env,
         &params.width,
         "width",
-        at(74.0, 360.0),
+        at(80.0, 336.0),
         KnobStyle::HERO,
         "Width",
         description("width"),
@@ -698,14 +688,14 @@ fn controls(
     );
     let p = ui.painter();
     p.text(
-        at(142.0, 334.0),
+        at(160.0, 322.0),
         Align2::LEFT_CENTER,
         "Mono priority",
         theme::font(10.5),
         COOL,
     );
     p.text(
-        at(292.0, 334.0),
+        at(386.0, 322.0),
         Align2::RIGHT_CENTER,
         "Stereo priority",
         theme::font(10.5),
@@ -716,8 +706,8 @@ fn controls(
         env,
         &params.level_law,
         "level_law",
-        at(150.0, 360.0),
-        at(284.0, 360.0),
+        at(168.0, 348.0),
+        at(378.0, 348.0),
         0.5,
         [COOL, ACCENT],
         &[0.5],
@@ -725,94 +715,11 @@ fn controls(
         description("level_law"),
     );
     ui.painter().text(
-        at(217.0, 388.0),
+        at(273.0, 376.0),
         Align2::CENTER_CENTER,
         level_law_text(params.level_law.value()),
         theme::font_medium(12.5),
         TEXT,
-    );
-
-    // Focus band.
-    let focus_on = params.focus.value();
-    widgets::power(
-        ui,
-        env,
-        &params.focus,
-        "focus",
-        at(B.0 + 22.0, 322.0),
-        10.0,
-        description("focus"),
-        true,
-    );
-    widgets::header(
-        ui,
-        at(B.0 + 38.0, 316.0),
-        "Focus",
-        if focus_on { TEXT } else { TEXT_DIM },
-    );
-    let low_on = params.focus_low_on.value();
-    let high_on = params.focus_high_on.value();
-    widgets::knob(
-        ui,
-        env,
-        &params.focus_low,
-        "focus_low",
-        at(424.0, 374.0),
-        KnobStyle::NORMAL,
-        "Low edge",
-        description("focus_low"),
-        &[],
-        focus_on && low_on,
-    );
-    widgets::power(
-        ui,
-        env,
-        &params.focus_low_on,
-        "focus_low_on",
-        at(452.0, 344.0),
-        7.5,
-        description("focus_low_on"),
-        focus_on,
-    );
-    widgets::knob(
-        ui,
-        env,
-        &params.focus_high,
-        "focus_high",
-        at(528.0, 374.0),
-        KnobStyle::NORMAL,
-        "High edge",
-        description("focus_high"),
-        &[],
-        focus_on && high_on,
-    );
-    widgets::power(
-        ui,
-        env,
-        &params.focus_high_on,
-        "focus_high_on",
-        at(556.0, 344.0),
-        7.5,
-        description("focus_high_on"),
-        focus_on,
-    );
-    widgets::segmented(
-        ui,
-        env,
-        &params.focus_slope,
-        "focus_slope",
-        rect(604.0, 362.0, 704.0, 388.0),
-        &["12", "24"],
-        false,
-        SegStyle::Caps,
-        true,
-        description("focus_slope"),
-    );
-    widgets::caption(
-        ui,
-        at(654.0, 398.0),
-        "Slope dB/oct",
-        if focus_on { TEXT_DIM } else { TEXT_FAINT },
     );
 
     // Output and monitor.
@@ -821,36 +728,32 @@ fn controls(
         env,
         &params.output_gain,
         "output_gain",
-        at(C.0 + 48.0, 370.0),
+        at(C.0 + 52.0, 340.0),
         KnobStyle::NORMAL.color(TEXT_DIM).origin(24.0 / 36.0),
         "Output",
         description("output_gain"),
         &[24.0 / 36.0],
         true,
     );
-    let phase_match = params.monitor.value() == MonitorChoice::Reference;
-    widgets::header(ui, at(860.0, 310.0), "Monitor", TEXT_DIM);
+    widgets::header(ui, at(C.0 + 128.0, 300.0), "Monitor", TEXT_DIM);
     widgets::segmented(
         ui,
         env,
         &params.monitor,
         "monitor",
-        rect(858.0, 328.0, 940.0, 424.0),
+        rect(C.0 + 126.0, 316.0, C.1 - 12.0, 404.0),
         &["Stereo", "Mono", "Side"],
         true,
         SegStyle::Caps,
-        !phase_match,
+        true,
         description("monitor"),
     );
 }
 
-#[allow(clippy::too_many_arguments)]
 fn advanced(
     ui: &mut Ui,
     env: &mut Env<'_>,
     params: &OrthogonParams,
-    status: Option<Status>,
-    fs: f64,
     rect: &RectFn<'_>,
     at: &AtFn<'_>,
 ) {
@@ -863,170 +766,66 @@ fn advanced(
         Stroke::new(1.0, theme::fade(ACCENT, 0.35)),
         StrokeKind::Inside,
     );
-    for x in [312.0, 752.0] {
-        widgets::vline(
-            ui,
-            at(x, 0.0).x,
-            at(0.0, DIVIDER + 10.0).y..=at(0.0, SECTION_BOTTOM - 10.0).y,
-        );
-    }
-    let text = |ui: &Ui, x: f32, y: f32, s: &str, color| {
+    widgets::vline(
+        ui,
+        at(404.0, 0.0).x,
+        at(0.0, DIVIDER + 10.0).y..=at(0.0, SECTION_BOTTOM - 10.0).y,
+    );
+    let text = |ui: &Ui, x: f32, y: f32, s: &str| {
         ui.painter()
-            .text(at(x, y), Align2::LEFT_CENTER, s, theme::font(11.0), color);
+            .text(at(x, y), Align2::LEFT_CENTER, s, theme::font(11.0), TEXT);
     };
-
-    // Engine.
-    widgets::header(ui, at(24.0, 310.0), "Engine", TEXT_DIM);
-    let exact = widgets::enum_switch(
-        ui,
-        env,
-        &params.engine,
-        "engine",
-        at(36.0, 340.0),
-        10.0,
-        EngineChoice::LinearPhase,
-        EngineChoice::ZeroLatency,
-        HELP_ENGINE_LATENCY,
-    );
-    text(ui, 54.0, 334.0, "Phase-exact mode", TEXT);
-    let s = params.settings();
-    let fir_ms = match status {
-        Some(st) if exact && st.readouts.latency_samples > 0 => st.readouts.latency_ms,
-        _ => {
-            let d = orthogon_dsp::design::HilbertDesign::new(fs, s.fir_edge_hz, s.fir_tolerance).d;
-            1000.0 * (d + orthogon_dsp::params::DEFAULT_BLOCK_SIZE) as f64 / fs
-        }
-    };
-    ui.painter().text(
-        at(54.0, 349.0),
-        Align2::LEFT_CENTER,
-        format!("adds {fir_ms:.1} ms latency"),
-        theme::font(10.0),
-        TEXT_DIM,
-    );
-    let (edge, edge_id) = if exact {
-        (&params.fir_edge, "fir_edge")
-    } else {
-        (&params.iir_edge, "iir_edge")
-    };
-    widgets::knob(
-        ui,
-        env,
-        edge,
-        edge_id,
-        at(72.0, 386.0),
-        KnobStyle::SMALL.color(COOL),
-        "Accurate down to",
-        description(edge_id),
-        &[],
-        true,
-    );
-    ui.painter().text(
-        at(136.0, 372.0),
-        Align2::LEFT_CENTER,
-        "PRECISION",
-        theme::font(9.5),
-        TEXT_DIM,
-    );
-    if exact {
-        widgets::segmented::<ToleranceChoice>(
-            ui,
-            env,
-            &params.fir_tolerance,
-            "fir_tolerance",
-            rect(132.0, 384.0, 302.0, 408.0),
-            &["Low", "Normal", "High", "Highest"],
-            false,
-            SegStyle::Plain,
-            true,
-            description("fir_tolerance"),
-        );
-    } else {
-        let auto = widgets::power(
-            ui,
-            env,
-            &params.iir_auto_order,
-            "iir_auto_order",
-            at(146.0, 396.0),
-            9.0,
-            description("iir_auto_order"),
-            true,
-        );
-        text(ui, 160.0, 396.0, "Auto", if auto { TEXT } else { TEXT_DIM });
-        widgets::hslider(
-            ui,
-            env,
-            &params.iir_order,
-            "iir_order",
-            at(204.0, 396.0),
-            at(296.0, 396.0),
-            0.0,
-            [COOL, COOL],
-            &[],
-            !auto,
-            description("iir_order"),
-        );
-        let p = ui.painter();
-        p.text(
-            at(198.0, 418.0),
-            Align2::LEFT_CENTER,
-            "Lighter",
-            theme::font(9.5),
-            TEXT_FAINT,
-        );
-        p.text(
-            at(302.0, 418.0),
-            Align2::RIGHT_CENTER,
-            "More precise",
-            theme::font(9.5),
-            TEXT_FAINT,
-        );
-    }
 
     // Stereo.
-    widgets::header(ui, at(328.0, 310.0), "Stereo", TEXT_DIM);
+    widgets::header(ui, at(A.0 + 12.0, 300.0), "Stereo", TEXT_DIM);
     widgets::enum_switch(
         ui,
         env,
         &params.orientation,
         "orientation",
-        at(340.0, 340.0),
+        at(36.0, 328.0),
         10.0,
         OrientationChoice::RightLeads,
         OrientationChoice::LeftLeads,
         description("orientation"),
     );
-    text(ui, 358.0, 340.0, "Swap sides", TEXT);
+    text(ui, 54.0, 328.0, "Swap sides");
     widgets::power(
         ui,
         env,
         &params.keep_side,
         "keep_side",
-        at(340.0, 376.0),
+        at(36.0, 356.0),
         10.0,
         description("keep_side"),
         true,
     );
-    text(ui, 358.0, 376.0, "Keep original stereo", TEXT);
+    text(ui, 54.0, 356.0, "Keep original stereo");
     widgets::segmented(
         ui,
         env,
         &params.source,
         "source",
-        rect(476.0, 328.0, 656.0, 352.0),
+        rect(26.0, 378.0, 206.0, 402.0),
         &["Both", "Left", "Right"],
         false,
         SegStyle::Caps,
         true,
         description("source"),
     );
-    widgets::caption(ui, at(566.0, 358.0), "Source", TEXT_DIM);
+    ui.painter().text(
+        at(214.0, 390.0),
+        Align2::LEFT_CENTER,
+        "SOURCE",
+        theme::font(9.5),
+        TEXT_DIM,
+    );
     widgets::knob(
         ui,
         env,
         &params.mono_phase,
         "mono_phase",
-        at(696.0, 352.0),
+        at(326.0, 336.0),
         KnobStyle::SMALL.origin(0.5),
         "Phase rotation",
         description("mono_phase"),
@@ -1034,27 +833,39 @@ fn advanced(
         true,
     );
 
-    // Companion tracks.
-    widgets::header(ui, at(764.0, 310.0), "Companion tracks", TEXT_DIM);
-    widgets::enum_switch(
+    // Accuracy.
+    widgets::header(ui, at(C.0 + 12.0, 300.0), "Accuracy", TEXT_DIM);
+    widgets::knob(
         ui,
         env,
-        &params.monitor,
-        "monitor",
-        at(776.0, 340.0),
-        10.0,
-        MonitorChoice::Reference,
-        MonitorChoice::Stereo,
-        HELP_PHASE_MATCH,
+        &params.fir_edge,
+        "fir_edge",
+        at(C.0 + 64.0, 340.0),
+        KnobStyle::SMALL.color(COOL),
+        "Accurate down to",
+        description("fir_edge"),
+        &[],
+        true,
     );
-    text(ui, 794.0, 340.0, "Phase match", TEXT);
-    let galley = ui.painter().layout(
-        HELP_PHASE_MATCH.to_string(),
-        theme::font(10.0),
+    ui.painter().text(
+        at(C.0 + 150.0, 300.0),
+        Align2::LEFT_TOP,
+        "PRECISION",
+        theme::font(9.5),
         TEXT_DIM,
-        172.0,
     );
-    ui.painter().galley(at(764.0, 360.0), galley, TEXT_DIM);
+    widgets::segmented::<ToleranceChoice>(
+        ui,
+        env,
+        &params.fir_tolerance,
+        "fir_tolerance",
+        rect(C.0 + 148.0, 316.0, C.1 - 12.0, 404.0),
+        &["Low", "Normal", "High", "Highest"],
+        true,
+        SegStyle::Plain,
+        true,
+        description("fir_tolerance"),
+    );
 }
 
 fn status_bar(
@@ -1071,7 +882,7 @@ fn status_bar(
     if widgets::button(
         ui,
         env,
-        rect(712.0, 456.0, 822.0, 476.0),
+        rect(460.0, 424.0, 560.0, 444.0),
         if state.advanced {
             "Advanced  \u{25bc}"
         } else {
@@ -1087,7 +898,7 @@ fn status_bar(
     if widgets::button(
         ui,
         env,
-        rect(830.0, 456.0, 948.0, 476.0),
+        rect(568.0, 424.0, 668.0, 444.0),
         "Bypass",
         bypass,
         description("bypass"),
@@ -1100,11 +911,11 @@ fn status_bar(
         (None, Some((m, _))) => (m.clone(), theme::RED),
         (None, None) => return,
     };
-    let clip = rect(12.0, STATUS_TOP, 704.0, HEIGHT);
+    let clip = rect(12.0, STATUS_TOP, 452.0, HEIGHT);
     let galley = ui
         .painter()
-        .layout(text, theme::font(10.5), color, clip.width());
-    let y = at(0.0, 466.0).y - galley.size().y / 2.0;
+        .layout(text, theme::font(10.0), color, clip.width());
+    let y = at(0.0, 434.0).y - galley.size().y / 2.0;
     ui.painter()
         .with_clip_rect(clip)
         .galley(pos2(clip.left(), y), galley, color);
@@ -1121,7 +932,7 @@ fn close_on_outside_click(ui: &Ui, state: &mut EditorState, menu: Rect, trigger:
     }
 }
 
-/// One clickable row of a pop-up menu. Returns whether it was clicked.
+/// One row of a pop-up menu. Returns the response (clicked only when enabled).
 fn menu_row(
     ui: &mut Ui,
     key: (&str, usize),
@@ -1129,7 +940,7 @@ fn menu_row(
     label: &str,
     selected: bool,
     enabled: bool,
-) -> bool {
+) -> egui::Response {
     let sense = if enabled {
         Sense::click()
     } else {
@@ -1152,7 +963,7 @@ fn menu_row(
         theme::font_medium(11.0),
         color,
     );
-    enabled && response.clicked()
+    response
 }
 
 fn menu_frame(ui: &Ui, rect: Rect) {
@@ -1175,8 +986,9 @@ fn preset_list(
     let factory_count = all.len() - user;
     let content = 2.0 * 22.0 + (factory_count + user.max(1)) as f32 * row_h + 8.0;
     let height = content.min(HEIGHT - 50.0);
-    let frame = rect(354.0, 40.0, 590.0, 40.0 + height);
+    let frame = rect(248.0, 40.0, 446.0, 40.0 + height);
     let mut chosen = None;
+    let mut help = None;
     egui::Area::new(widgets::area_id("preset-list"))
         .order(egui::Order::Foreground)
         .fixed_pos(frame.min)
@@ -1204,7 +1016,15 @@ fn preset_list(
                         }
                         let (r, _) = ui.allocate_exact_size(vec2(row_w, row_h), Sense::hover());
                         let selected = p.factory == current.factory && p.name == current.name;
-                        if menu_row(ui, ("preset", i), r, &p.name, selected, true) {
+                        let response = menu_row(ui, ("preset", i), r, &p.name, selected, true);
+                        if response.hovered() {
+                            help = Some(if p.factory {
+                                p.description
+                            } else {
+                                HELP_USER_PRESET
+                            });
+                        }
+                        if response.clicked() {
                             chosen = Some(i);
                         }
                     }
@@ -1221,12 +1041,15 @@ fn preset_list(
                     }
                 });
         });
+    if let Some(h) = help {
+        env.help = Some(h);
+    }
     if let Some(i) = chosen {
         load_preset(env, params, &all[i]);
         state.menu = Menu::None;
         return;
     }
-    close_on_outside_click(ui, state, frame, rect(354.0, 12.0, 590.0, 36.0));
+    close_on_outside_click(ui, state, frame, rect(248.0, 12.0, 446.0, 36.0));
 }
 
 fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, rect: &RectFn<'_>) {
@@ -1239,7 +1062,7 @@ fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, r
         ("Delete\u{2026}", user),
         ("Show preset folder", folder),
     ];
-    let frame = rect(652.0, 40.0, 832.0, 40.0 + 8.0 + 24.0 * items.len() as f32);
+    let frame = rect(488.0, 40.0, 664.0, 40.0 + 8.0 + 24.0 * items.len() as f32);
     let mut clicked = None;
     egui::Area::new(widgets::area_id("actions"))
         .order(egui::Order::Foreground)
@@ -1251,7 +1074,7 @@ fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, r
                     frame.min + vec2(4.0, 4.0 + 24.0 * i as f32),
                     vec2(frame.width() - 8.0, 24.0),
                 );
-                if menu_row(ui, ("action", i), r, label, false, *enabled) {
+                if menu_row(ui, ("action", i), r, label, false, *enabled).clicked() {
                     clicked = Some(i);
                 }
             }
@@ -1282,7 +1105,7 @@ fn actions_menu(ui: &mut Ui, state: &mut EditorState, params: &OrthogonParams, r
                 }
             }
         }
-        None => close_on_outside_click(ui, state, frame, rect(652.0, 12.0, 680.0, 36.0)),
+        None => close_on_outside_click(ui, state, frame, rect(508.0, 12.0, 536.0, 36.0)),
     }
 }
 
@@ -1294,7 +1117,7 @@ fn settings_menu(
     rect: &RectFn<'_>,
 ) {
     let current = params.ui_scale();
-    let frame = rect(808.0, 40.0, 940.0, 40.0 + 30.0 + 24.0 * SCALES.len() as f32);
+    let frame = rect(532.0, 40.0, 664.0, 40.0 + 30.0 + 24.0 * SCALES.len() as f32);
     let mut chosen = None;
     egui::Area::new(widgets::area_id("settings"))
         .order(egui::Order::Foreground)
@@ -1313,18 +1136,19 @@ fn settings_menu(
                     frame.min + vec2(4.0, 26.0 + 24.0 * i as f32),
                     vec2(frame.width() - 8.0, 24.0),
                 );
-                if menu_row(
+                let response = menu_row(
                     ui,
                     ("scale", i),
                     r,
                     &format!("{scale} %"),
                     scale == current,
                     true,
-                ) {
-                    chosen = Some(scale);
-                }
-                if ui.rect_contains_pointer(r) {
+                );
+                if response.hovered() {
                     env.help = Some(HELP_SCALE);
+                }
+                if response.clicked() {
+                    chosen = Some(scale);
                 }
             }
         });
@@ -1334,7 +1158,7 @@ fn settings_menu(
         state.menu = Menu::None;
         return;
     }
-    close_on_outside_click(ui, state, frame, rect(912.0, 12.0, 940.0, 36.0));
+    close_on_outside_click(ui, state, frame, rect(636.0, 12.0, 664.0, 36.0));
 }
 
 fn dialog(

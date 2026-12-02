@@ -11,10 +11,8 @@ publish.workspace = true
 [dependencies]
 orthogon-dsp.workspace = true
 orthogon-plugin = { path = "../../crates/orthogon-plugin" }
-realfft.workspace = true
 serde_json.workspace = true
 egui.workspace = true
-nice-plug.workspace = true
 png.workspace = true
 
 [lints]

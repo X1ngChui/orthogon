@@ -85,61 +85,6 @@ def fig_fir():
     save(fig, "fir_amplitude.svg")
 
 
-def fig_focus():
-    d = load("focus.json")
-    f = np.array(d["freqs"])
-    fig, ax = plt.subplots(1, 2, figsize=(6.3, 2.3))
-    for s, col in zip(d["shapes"], C):
-        lab = f"LR{4 if s['slope_db'] == 24 else 2} ({s['slope_db']} dB/oct), peak {s['peak']:.3f}"
-        ax[0].plot(f, s["w"], color=col, label=lab)
-        ax[1].plot(f, s["w_norm"], color=col)
-        ax[1].axvline(s["peak_hz"], color=col, lw=0.6, ls=":")
-    for a in ax:
-        logx(a)
-        a.set_xlim(5, 2000)
-        a.set_ylim(0, 1.05)
-        a.set_xlabel("frequency (Hz)")
-    ax[0].set_ylabel("W")
-    ax[0].set_title("(a) Linkwitz–Riley shape, 30–250 Hz", fontsize=8)
-    ax[0].legend(loc="lower center")
-    ax[1].set_ylabel("W / W_max")
-    ax[1].set_title("(b) normalised profile (peak = 1)", fontsize=8)
-    fig.tight_layout()
-    save(fig, "focus.svg")
-
-
-def fig_iir():
-    d = load("iir.json")
-    fig, ax = plt.subplots(1, 3, figsize=(6.3, 2.2))
-    ax[0].plot(d["f_err"], d["err_deg"], color=C[0])
-    for y in (d["eps_deg"], -d["eps_deg"]):
-        ax[0].axhline(y, color="k", lw=0.6, ls=":")
-    ax[0].axvline(d["fe"], color="k", lw=0.6, ls=":")
-    ax[0].set_ylim(-0.3, 0.3)
-    ax[0].set_ylabel("arg(V/U) + 90° (deg)")
-    ax[0].set_title(f"(a) quadrature error, n = {d['n']}", fontsize=8)
-    ax[1].plot(d["f_gd"], d["gd_off_ms"], color=C[0], label="focus off")
-    ax[1].plot(d["f_gd"], d["gd_focus_ms"], color=C[1], label="LR4 30–250 Hz")
-    ax[1].set_ylabel("group delay (ms)")
-    ax[1].set_title("(b) mid path U·P (with guard)", fontsize=8)
-    ax[1].legend(loc="upper right")
-    ax[2].plot(d["f_ild"], np.abs(d["ild_naive_db"]), color=C[1], label="side-only band-pass")
-    ax[2].plot(d["f_ild"], np.abs(d["ild_lr_db"]), color=C[0], label="Linkwitz–Riley focus")
-    ax[2].set_yscale("log")
-    ax[2].set_ylim(1e-4, 100)
-    ax[2].set_ylabel("|ILD| (dB)")
-    ax[2].set_title("(c) level difference, θ = 90°", fontsize=8)
-    ax[2].legend(loc="upper right")
-    for a in ax:
-        logx(a)
-        a.set_xlabel("frequency (Hz)")
-    ax[0].set_xlim(5, 24000)
-    ax[1].set_xlim(5, 500)
-    ax[2].set_xlim(5, 2000)
-    fig.tight_layout()
-    save(fig, "iir.svg")
-
-
 def fig_levels():
     d = load("levels.json")
     th = np.array(d["theta_deg"])
@@ -164,6 +109,4 @@ def fig_levels():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     fig_fir()
-    fig_focus()
     fig_levels()
-    fig_iir()

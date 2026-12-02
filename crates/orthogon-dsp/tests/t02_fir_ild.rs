@@ -20,53 +20,50 @@ fn row02_fir_ild() {
         "row02_fir_ild",
         "FIR",
         "FIR exactness (i)",
-        "φ0 = 0; θ ∈ {0, 30, 60, 90}°, λ ∈ {0, ½, 1}, σ = ±1, focus off / LR4 / LR2 / low-only / \
-         high-only, tolerance 0.1 and 0.01 dB, fe = 20 Hz; ILD from the FFT of the L/R impulse \
+        "φ0 = 0; θ ∈ {0, 30, 60, 90}°, λ ∈ {0, ½, 1}, σ = ±1, tolerance 0.1 and 0.01 dB, fe = 20 Hz; ILD from the FFT of the L/R impulse \
          responses (all bins in (0, fs/2))",
         "max_ω |ILD(ω)| ≤ 1e-4 dB",
         "dB",
     );
     let simd = Kernels::detect();
     for tol in [FirTolerance::Db0p1, FirTolerance::Db0p01] {
-        for (fname, focus) in focus_cases() {
-            let set = kernel_set(FS, 20.0, tol, focus);
-            let len = set.latency() + set.hilbert.n + B;
-            let nfft = (4 * len).next_power_of_two();
-            let mut imp = vec![0.0; len];
-            imp[0] = 1.0;
-            for theta_deg in [0.0f64, 30.0, 60.0, 90.0] {
-                for lambda in [0.0, 0.5, 1.0] {
-                    for sigma in [-1.0, 1.0] {
-                        let g = Trajectories::constant(
-                            len,
-                            theta_deg.to_radians(),
-                            lambda,
-                            0.0,
-                            sigma,
-                            0.0,
-                        );
-                        let (l, r) = run_engine(
-                            set.clone(),
-                            simd,
-                            Source::Mid,
-                            Monitor::Stereo,
-                            &imp,
-                            &imp,
-                            &g,
-                        );
-                        let (sl, sr) = (spectrum(&l, nfft), spectrum(&r, nfft));
-                        let worst = (1..nfft / 2)
-                            .map(|k| (20.0 * (sl[k].norm() / sr[k].norm()).log10()).abs())
-                            .fold(0.0f64, f64::max);
-                        row.case(
-                            format!(
-                                "tol {} dB, {fname}, θ = {theta_deg}°, λ = {lambda}, σ = {sigma}",
-                                tol.db()
-                            ),
-                            worst,
-                            1e-4,
-                        );
-                    }
+        let set = kernel_set(FS, 20.0, tol);
+        let len = set.latency() + set.hilbert.n + B;
+        let nfft = (4 * len).next_power_of_two();
+        let mut imp = vec![0.0; len];
+        imp[0] = 1.0;
+        for theta_deg in [0.0f64, 30.0, 60.0, 90.0] {
+            for lambda in [0.0, 0.5, 1.0] {
+                for sigma in [-1.0, 1.0] {
+                    let g = Trajectories::constant(
+                        len,
+                        theta_deg.to_radians(),
+                        lambda,
+                        0.0,
+                        sigma,
+                        0.0,
+                    );
+                    let (l, r) = run_engine(
+                        set.clone(),
+                        simd,
+                        Source::Mid,
+                        Monitor::Stereo,
+                        &imp,
+                        &imp,
+                        &g,
+                    );
+                    let (sl, sr) = (spectrum(&l, nfft), spectrum(&r, nfft));
+                    let worst = (1..nfft / 2)
+                        .map(|k| (20.0 * (sl[k].norm() / sr[k].norm()).log10()).abs())
+                        .fold(0.0f64, f64::max);
+                    row.case(
+                        format!(
+                            "tol {} dB, θ = {theta_deg}°, λ = {lambda}, σ = {sigma}",
+                            tol.db()
+                        ),
+                        worst,
+                        1e-4,
+                    );
                 }
             }
         }

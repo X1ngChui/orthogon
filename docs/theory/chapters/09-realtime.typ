@@ -28,19 +28,16 @@ returns $g_M = 1$ exactly, which the exact mono fold-down relies on.
 
 == Structural changes
 
-A new design (kernel set or coefficient set), source or monitor mode is applied as a _fade_:
+A new kernel set, source or monitor mode is applied as a _fade_:
 
-- *Equal latency* (e.g. a new focus band, a source or monitor change): a 20 ms equal-gain
+- *Equal latency* (a source or monitor change): a 20 ms equal-gain
   crossfade between the outputs of the old and the new configuration. Both read the same input
   history, so the new output is valid from its first sample. By @thm:fir-exact both have the same
   mono fold-down for $lambda = 0$, so the crossfade is mono-transparent.
-- *Different latency* (engine switch, or a new FIR accuracy edge or tolerance): fade out over
-  20 ms, swap and report the new latency, fade in over 20 ms.
+- *Different latency* (a new accuracy edge or precision): fade out over 20 ms, swap and report
+  the new latency, fade in over 20 ms.
 
-A new zero-latency coefficient set starts with its filters at rest; it first runs alongside the
-active configuration for its warm-up time and is then faded in (@sec:iir-impl). The
-linear-phase engine's history is kept current while the zero-latency engine runs, so a new FIR
-design is valid at once.
+The engine's input history is shared by all kernel sets, so a new kernel set is valid at once.
 
 #decision[An equal-gain crossfade between outputs that are $Delta D$ samples apart would sound
 like a 20 ms echo, so latency changes use fade-out / swap / fade-in. The latency reported to the
@@ -53,7 +50,7 @@ pending change.
 == Input sanitisation
 
 Non-finite input samples are replaced by zero before they enter any delay line, so a single NaN
-or infinity cannot poison the history (indefinitely, in the recursive engine).
+or infinity cannot poison the history.
 
 == Host interface <sec:host>
 
@@ -78,7 +75,7 @@ bit-identical output for host block size 1, random sizes, and blocks of up to $2
 
 === Kernel designer
 
-A worker thread designs kernel sets and coefficient sets when a structural parameter changes. The audio thread and the
+A worker thread designs kernel sets when a structural parameter changes. The audio thread and the
 worker communicate only through wait-free single-producer single-consumer queues (`rtrb`): design
 requests go one way, finished kernel sets the other, and retired kernel sets go back to be
 dropped on the worker. The audio thread wakes the worker with `Thread::unpark`, which neither
@@ -88,10 +85,8 @@ configuration and with the right latency.
 
 === Latency and tail
 
-The reported latency is $D + B$ of the kernel set producing the output, or 0 for the zero-latency
-engine; it changes at the silent midpoint of a fade-out/fade-in. The zero-latency engine reports
-the 120 dB decay time of its slowest pole as its tail (@sec:iir-impl). The linear-phase engine
-reports
+The reported latency is $D + B$ of the kernel set producing the output; it changes at the
+silent midpoint of a fade-out/fade-in. The reported tail is
 
 $ T = (P + 2) B, quad P = ceil(N\/B), $
 
@@ -119,26 +114,17 @@ call's position is a later sub-block of the same host buffer.]
 
 === Bypass
 
-Bypass is latency-compensated: it crossfades over 20 ms to the reference path with the output
-gain ramped to 0 dB. In the linear-phase engine the reference path is the delay $z^(-(D+B))$, so
-the bypassed output is the input, delayed by exactly the reported latency, and the latency never
-changes. In the zero-latency engine it is the all-pass $U P$, as in reference mode.
-
-#decision[In the zero-latency engine, Orthogon's own bypass is phase-aligned with the processed
-signal, not the untouched input: it outputs the input through the all-pass $U P$ that the mid
-path and every companion track in reference mode also pass through. Switching it therefore changes
-only the widening, never the phase relation to the rest of the mix. A host bypass that takes the
-plug-in out of the signal path (for example disabling the effect slot) gives the untouched input;
-the latency is zero either way. The Bypass parameter is flagged as the VST3 bypass parameter, so
-hosts that drive it from their own bypass button get the phase-aligned bypass. The editor's
-bypass tooltip states this.]
+Bypass is latency-compensated: it crossfades over 20 ms to the reference path, the delay
+$z^(-(D+B))$, with the output gain ramped to 0 dB. The bypassed output is the input, delayed by
+exactly the reported latency, so it stays in time with the rest of the mix and the latency never
+changes. The Bypass parameter is flagged as the VST3 bypass parameter.
 
 === Saved state and parameter IDs
 
 Hosts store parameter values under string IDs (`width`, `level_law`, …); the VST3 parameter
 numbers are hashes of them. The IDs and the enum variant IDs are frozen by a test and
 never change once released. Every saved state carries an integer format version
-(`state_version`, currently 2). Before a state is applied, a migration chain upgrades it one
+(`state_version`, currently 3). Before a state is applied, a migration chain upgrades it one
 version at a time, so a project saved by any release loads in any later one:
 
 - a change that alters what a saved value means (a new range, mapping or algorithm, or a new
@@ -148,14 +134,14 @@ version at a time, so a project saved by any release loads in any later one:
 - a state from a newer release loads as far as it can (unknown parameters are ignored) and
   keeps its version.
 
-A golden version-1 state file is part of the test suite (row 15). Version 2 made zero latency
-the default engine; its migration gives a version-1 state without an engine entry (saved before
-that parameter existed) the linear-phase engine it was processed with. Independently of the
-version, the listening aids of the monitor (mono, side) are reset to stereo whenever a state is
-loaded.
+Golden states saved by M2, M3 and M4 builds are part of the test suite (row 15). Version 2 made
+the zero-latency engine the default (since superseded); version 3 removed the zero-latency
+engine and the focus band (@app:alternatives): its migration drops their entries, whose IDs stay
+reserved, and turns the monitor value `reference` (Phase match) into `stereo`. Any earlier state
+therefore loads with the linear-phase engine, without focus, in normal operation; every remaining
+value is restored. Independently of the version, the listening aids of the monitor (mono, side)
+are reset to stereo whenever a state is loaded.
 
 The editor's presets are separate from the saved state: they hold only the musical settings
-(width, level law, phase rotation, orientation, keep input side, output, focus band, source), so
-loading one never changes the latency or a companion track's reference mode. Factory presets are
-built in; user presets are versioned JSON files in the user's documents folder, read and written
-by the editor, never by the audio thread.
+(width, level law, phase rotation, orientation, keep original stereo, output, source), so
+loading one never changes the latency (@sec:presets).

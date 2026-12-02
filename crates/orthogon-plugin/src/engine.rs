@@ -6,19 +6,15 @@
 //! boundaries, so the output does not depend on how the host splits the audio (test-matrix
 //! row 12).
 //!
-//! Bypass is latency-compensated: it crossfades (20 ms) to the reference path with the output
-//! gain ramped to 0 dB, so the latency never changes. In the linear-phase engine the reference
-//! path is a pure delay by the reported latency (the bypassed signal is the input, time-aligned);
-//! in the zero-latency engine it is the engine's all-pass, so a bypassed track stays phase-aligned
-//! with companion tracks in reference mode.
+//! Bypass is latency-compensated: it crossfades (20 ms) to the reference path, a pure delay by
+//! the reported latency, with the output gain ramped to 0 dB. The bypassed signal is the input,
+//! time-aligned with the rest of the mix, and the latency never changes.
 
 use crate::designer::Designer;
 use crate::params::Settings;
 use crate::telemetry::Status;
 use crate::transport::{ResetCause, TransportInfo, TransportWatch};
-use orthogon_dsp::{
-    DesignSpec, Engine as EngineKind, Monitor, Processor, ProcessorConfig, ReadOuts,
-};
+use orthogon_dsp::{FirDesignSpec, FirKernelSet, Monitor, Processor, ProcessorConfig, ReadOuts};
 
 /// See the module documentation.
 #[derive(Debug)]
@@ -26,8 +22,8 @@ pub struct Engine {
     sample_rate: f64,
     processor: Processor,
     designer: Designer,
-    /// Newest design requested (or installed initially).
-    wanted: DesignSpec,
+    /// Newest kernel set requested (or installed initially).
+    wanted: FirDesignSpec,
     /// `wanted` could not be queued yet (queue full).
     unsent: bool,
     transport: TransportWatch,
@@ -39,7 +35,7 @@ impl Engine {
     /// audio thread (the host's activation).
     pub fn new(sample_rate: f64, settings: &Settings) -> Self {
         let wanted = settings.design_spec(sample_rate);
-        let set = wanted.design();
+        let set = Box::new(FirKernelSet::design(&wanted));
         let (auto, monitor) = effective(settings);
         let processor = Processor::new(
             ProcessorConfig::new(sample_rate),
@@ -113,13 +109,13 @@ impl Engine {
     }
 
     /// What the editor shows: the read-outs, and whether a requested structural change is
-    /// still being designed, warmed up or crossfaded. Real-time safe.
+    /// still being designed or crossfaded. Real-time safe.
     pub fn status(&self) -> Status {
         Status {
             readouts: self.processor.readouts(),
             updating: self.unsent
                 || self.processor.is_transitioning()
-                || self.processor.active_set().spec() != self.wanted,
+                || self.processor.active_set().spec != self.wanted,
             sample_rate: self.sample_rate,
         }
     }
@@ -127,11 +123,6 @@ impl Engine {
     /// The most recent transport-driven reset, if any.
     pub fn last_reset(&self) -> Option<ResetCause> {
         self.last_reset
-    }
-
-    /// Engine currently producing the output.
-    pub fn engine(&self) -> EngineKind {
-        self.processor.engine()
     }
 
     /// Blocks until the designer has finished every request made so far; the results are

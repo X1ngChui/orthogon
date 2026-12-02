@@ -4,26 +4,14 @@
 pub const ACCURACY_EDGE_MIN_HZ: f64 = 5.0;
 /// Highest allowed accuracy edge `fe` in Hz.
 pub const ACCURACY_EDGE_MAX_HZ: f64 = 60.0;
-/// Default accuracy edge of the linear-phase engine in Hz.
-pub const ACCURACY_EDGE_FIR_DEFAULT_HZ: f64 = 20.0;
-/// Default accuracy edge of the zero-latency engine in Hz.
-pub const ACCURACY_EDGE_IIR_DEFAULT_HZ: f64 = 10.0;
+/// Default accuracy edge in Hz.
+pub const ACCURACY_EDGE_DEFAULT_HZ: f64 = 20.0;
 /// Smoothing time of automatable parameters, and length of every crossfade, in seconds.
 pub const SMOOTHING_SECONDS: f64 = 0.020;
 /// Default convolution block length `B`.
 pub const DEFAULT_BLOCK_SIZE: usize = 256;
 /// Default level law `λ = ½` ("Balanced", decision D28).
 pub const LEVEL_LAW_DEFAULT: f64 = 0.5;
-
-/// Engine.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum Engine {
-    /// Linear phase (FIR): exact quadrature and mono, latency `D + B` (default).
-    #[default]
-    LinearPhase,
-    /// Zero latency (IIR): quadrature error `≤ ε`, dispersive mono.
-    ZeroLatency,
-}
 
 /// Signal widened by the processor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -47,8 +35,8 @@ pub enum Monitor {
     Mono,
     /// `(S, −S)`: audition what is added.
     Side,
-    /// `(P_ref L_in, P_ref R_in)`: each input channel through the reference path, no widening
-    /// and no rotation, for phase-matching companion tracks.
+    /// `(L_in, R_in)` delayed by the latency: the input through the reference path, without
+    /// widening or rotation. Used by the bypass (not a user setting).
     Reference,
 }
 

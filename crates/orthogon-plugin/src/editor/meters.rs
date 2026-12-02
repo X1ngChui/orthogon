@@ -1,4 +1,4 @@
-//! Output meters (left, right and the mono fold-down) and the correlation bar.
+//! Output meters (left, right and the mono fold-down) and the correlation meter.
 
 use super::theme::{self, ACCENT, COOL, RED, TEXT, TEXT_DIM, TEXT_FAINT, TRACK};
 use egui::{Align2, Color32, Rect, Stroke, Ui, pos2, vec2};
@@ -120,34 +120,100 @@ impl Meters {
     }
 }
 
-/// Correlation of the output from −1 to +1, as a bar from 0. Clearly negative values (below
-/// −0.1, where the mono sum starts to lose level) are shown in red.
-pub fn correlation_bar(ui: &Ui, rect: Rect, measured: Option<f32>) {
-    let p = ui.painter();
-    p.rect_filled(rect, 3.0, TRACK);
-    let x_of = |c: f32| rect.left() + (c.clamp(-1.0, 1.0) + 1.0) / 2.0 * rect.width();
-    let x0 = x_of(0.0);
-    if let Some(m) = measured {
-        let xm = x_of(m);
-        let fill = Rect::from_x_y_ranges(x0.min(xm)..=x0.max(xm), rect.y_range());
-        p.rect_filled(fill, 2.0, if m < -0.1 { RED } else { ACCENT });
+/// How long the correlation meter holds its lowest recent value, in seconds.
+pub const CORRELATION_HOLD_S: f64 = 2.0;
+/// Speed at which the held minimum returns to the current value after the hold, in
+/// correlation units per second.
+pub const CORRELATION_RETURN_PER_S: f32 = 0.5;
+
+/// Colour of a correlation value: neutral at and above 0, then blending continuously through
+/// warm (amber, reached at −0.25) to red at −1. No threshold: a reading of −0.01 looks almost
+/// neutral.
+pub fn correlation_color(c: f32) -> Color32 {
+    fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+        let t = t.clamp(0.0, 1.0);
+        let ch = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
+        Color32::from_rgb(ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
     }
-    let xc = p.round_to_pixel_center(x0);
-    p.vline(
-        xc,
-        rect.top() - 3.0..=rect.bottom() + 3.0,
-        Stroke::new(1.0, theme::fade(TEXT, 0.35)),
-    );
-    for (c, t, align) in [
-        (-1.0, "\u{2212}1", Align2::RIGHT_CENTER),
-        (1.0, "+1", Align2::LEFT_CENTER),
-    ] {
-        p.text(
-            pos2(x_of(c) + 6.0 * c, rect.center().y),
-            align,
-            t,
-            theme::font(9.0),
-            TEXT_FAINT,
+    let neutral = TEXT_DIM;
+    if c >= 0.0 {
+        neutral
+    } else if c > -0.25 {
+        mix(neutral, ACCENT, -c / 0.25)
+    } else {
+        mix(ACCENT, RED, (-c - 0.25) / 0.75)
+    }
+}
+
+/// Correlation meter: the measured value (integrated over 0.3 s on the audio side, see
+/// `telemetry`) as a bar from 0, and a min-hold marker that keeps the lowest recent value for
+/// [`CORRELATION_HOLD_S`] and then returns to the current value.
+#[derive(Debug, Default)]
+pub struct Correlation {
+    min: Option<f32>,
+    hold_until: f64,
+}
+
+impl Correlation {
+    /// Takes the current measurement (`None` while the output is silent).
+    pub fn update(&mut self, value: Option<f32>, now: f64, dt: f32) {
+        let Some(v) = value else {
+            self.min = None;
+            return;
+        };
+        match self.min {
+            Some(m) if v > m => {
+                if now > self.hold_until {
+                    self.min = Some((m + CORRELATION_RETURN_PER_S * dt).min(v));
+                }
+            }
+            _ => {
+                self.min = Some(v);
+                self.hold_until = now + CORRELATION_HOLD_S;
+            }
+        }
+    }
+
+    /// Draws the meter into `rect`.
+    pub fn draw(&self, ui: &Ui, rect: Rect, value: Option<f32>) {
+        let p = ui.painter();
+        p.rect_filled(rect, 3.0, TRACK);
+        let x_of = |c: f32| rect.left() + (c.clamp(-1.0, 1.0) + 1.0) / 2.0 * rect.width();
+        for (c, a) in [(-0.5, 0.15), (0.5, 0.15)] {
+            let x = p.round_to_pixel_center(x_of(c));
+            p.vline(x, rect.y_range(), Stroke::new(1.0, theme::fade(TEXT, a)));
+        }
+        let x0 = x_of(0.0);
+        if let Some(v) = value {
+            let xv = x_of(v);
+            let fill = Rect::from_x_y_ranges(x0.min(xv)..=x0.max(xv), rect.y_range());
+            p.rect_filled(fill, 2.0, correlation_color(v));
+        }
+        if let (Some(m), Some(v)) = (self.min, value)
+            && m < v - 0.01
+        {
+            let xm = x_of(m);
+            let marker =
+                Rect::from_x_y_ranges(xm - 1.0..=xm + 1.0, rect.top() - 2.0..=rect.bottom() + 2.0);
+            p.rect_filled(marker, 1.0, correlation_color(m));
+        }
+        let xc = p.round_to_pixel_center(x0);
+        p.vline(
+            xc,
+            rect.top() - 3.0..=rect.bottom() + 3.0,
+            Stroke::new(1.0, theme::fade(TEXT, 0.45)),
         );
+        for (c, t, align) in [
+            (-1.0, "\u{2212}1", Align2::RIGHT_CENTER),
+            (1.0, "+1", Align2::LEFT_CENTER),
+        ] {
+            p.text(
+                pos2(x_of(c) + 6.0 * c, rect.center().y),
+                align,
+                t,
+                theme::font(9.0),
+                TEXT_FAINT,
+            );
+        }
     }
 }

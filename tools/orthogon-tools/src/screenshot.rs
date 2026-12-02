@@ -173,17 +173,8 @@ fn write_png(path: &Path, img: &Image) {
 struct Shot {
     name: &'static str,
     scale: f32,
-    setup: fn(&OrthogonParams),
     advanced: bool,
     preset_list: bool,
-}
-
-fn set<P: nice_plug::prelude::Param>(p: &P, v: P::Plain) {
-    // Safety: the parameter object outlives this call.
-    unsafe {
-        p.as_ptr()
-            ._internal_set_normalized_value(p.preview_normalized(v));
-    }
 }
 
 /// Renders the editor screenshots into `dir`.
@@ -206,28 +197,24 @@ pub fn run(dir: &Path) {
         Shot {
             name: "editor-100",
             scale: 1.0,
-            setup: |_| {},
             advanced: false,
             preset_list: false,
         },
         Shot {
             name: "editor-200",
             scale: 2.0,
-            setup: |_| {},
             advanced: false,
             preset_list: false,
         },
         Shot {
-            name: "editor-focus-advanced-100",
+            name: "editor-advanced-100",
             scale: 1.0,
-            setup: |p| set(&p.focus, true),
             advanced: true,
             preset_list: false,
         },
         Shot {
             name: "editor-presets-100",
             scale: 1.0,
-            setup: |_| {},
             advanced: false,
             preset_list: true,
         },
@@ -238,7 +225,6 @@ pub fn run(dir: &Path) {
             (shot.scale * 100.0).round() as u32,
             std::sync::atomic::Ordering::Relaxed,
         );
-        (shot.setup)(&params);
         let (tap, feed) = telemetry::channel();
         let mut host = Host::new(params.clone(), tap, 48_000.0);
         let mut ui = Headless::new(params.clone(), feed);

@@ -1,15 +1,15 @@
 //! Parameter IDs are frozen: hosts store them in projects and automation, so a released ID must
-//! never be renamed, removed or reused. This list is append-only; a failure here means an ID
-//! changed. The numeric VST3/CLAP IDs derived from these strings are checked through the CLAP
-//! entry point in `clap_host.rs`.
+//! never be renamed or reused. The lists are append-only; a failure here means an ID changed.
+//! Removed parameters and enum variants move to the reserved lists and stay there forever. The
+//! numeric VST3/CLAP IDs derived from these strings are checked through the CLAP entry point in
+//! `clap_host.rs`.
 
 use nice_plug::prelude::*;
 use orthogon_plugin::params::{
-    EngineChoice, MonitorChoice, OrientationChoice, OrthogonParams, SlopeChoice, SourceChoice,
-    ToleranceChoice,
+    MonitorChoice, OrientationChoice, OrthogonParams, RESERVED_IDS, SourceChoice, ToleranceChoice,
 };
 
-/// (string ID, kind). Append only.
+/// (string ID, kind) of the current parameters. Append only.
 const FROZEN: &[(&str, &str)] = &[
     ("width", "float"),
     ("level_law", "float"),
@@ -19,19 +19,23 @@ const FROZEN: &[(&str, &str)] = &[
     ("output_gain", "float"),
     ("fir_edge", "float"),
     ("fir_tolerance", "enum"),
-    ("focus", "bool"),
-    ("focus_low_on", "bool"),
-    ("focus_low", "float"),
-    ("focus_high_on", "bool"),
-    ("focus_high", "float"),
-    ("focus_slope", "enum"),
     ("source", "enum"),
     ("monitor", "enum"),
     ("bypass", "bool"),
-    ("engine", "enum"),
-    ("iir_edge", "float"),
-    ("iir_auto_order", "bool"),
-    ("iir_order", "int"),
+];
+
+/// IDs of removed parameters (zero-latency engine D46, focus band D47). Never reused.
+const RESERVED: &[&str] = &[
+    "engine",
+    "iir_edge",
+    "iir_auto_order",
+    "iir_order",
+    "focus",
+    "focus_low_on",
+    "focus_low",
+    "focus_high_on",
+    "focus_high",
+    "focus_slope",
 ];
 
 /// (parameter, current variant IDs, frozen variant IDs).
@@ -54,20 +58,13 @@ fn frozen_variants() -> Vec<Variants> {
             ToleranceChoice::ids(),
             &["1db", "0.5db", "0.1db", "0.01db"],
         ),
-        ("focus_slope", SlopeChoice::ids(), &["12db", "24db"]),
-        (
-            "engine",
-            EngineChoice::ids(),
-            &["linear-phase", "zero-latency"],
-        ),
         ("source", SourceChoice::ids(), &["mid", "left", "right"]),
-        (
-            "monitor",
-            MonitorChoice::ids(),
-            &["stereo", "mono", "side", "reference"],
-        ),
+        ("monitor", MonitorChoice::ids(), &["stereo", "mono", "side"]),
     ]
 }
+
+/// Removed enum variant IDs: (parameter, variant). Never reused.
+const RESERVED_VARIANTS: &[(&str, &str)] = &[("monitor", "reference")];
 
 /// Persisted (non-parameter) fields. Append only.
 const FROZEN_FIELDS: &[&str] = &["state_version", "ui_scale", "preset"];
@@ -94,6 +91,27 @@ fn parameter_ids_are_frozen() {
         FROZEN.iter().map(|&(id, k)| (id.to_string(), k)).collect();
     frozen.sort();
     assert_eq!(current, frozen, "parameter IDs or kinds changed");
+}
+
+#[test]
+fn removed_ids_stay_reserved() {
+    assert_eq!(RESERVED_IDS.as_slice(), RESERVED, "reserved list changed");
+    for id in RESERVED {
+        assert!(
+            FROZEN.iter().all(|&(f, _)| f != *id),
+            "reserved ID {id} reused"
+        );
+    }
+    for (param, variant) in RESERVED_VARIANTS {
+        for (p, ids, _) in frozen_variants() {
+            if p == *param {
+                assert!(
+                    !ids.unwrap_or_default().contains(variant),
+                    "reserved variant {variant} of {param} reused"
+                );
+            }
+        }
+    }
 }
 
 #[test]

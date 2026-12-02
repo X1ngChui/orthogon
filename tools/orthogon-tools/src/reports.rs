@@ -61,7 +61,7 @@ fn write(out: &Path, v: &Value) {
     println!("wrote {}", out.display());
 }
 
-/// Merges `row*.json` records into one report, sorted by row and engine, keeping every case.
+/// Merges `row*.json` records into one report, sorted by row, keeping every case.
 pub fn verify(input: &Path, out: &Path) {
     let mut rows: Vec<Value> = std::fs::read_dir(input)
         .unwrap_or_else(|e| panic!("read {}: {e}", input.display()))
@@ -98,65 +98,37 @@ pub fn verify(input: &Path, out: &Path) {
     );
 }
 
-/// Collects criterion estimates of the `fir` and `iir` groups into ns/frame and CPU load.
+/// Collects criterion estimates of the `fir` group into ns/frame and CPU load.
 pub fn bench(out: &Path) {
     let configs = [
+        ("default_48k", 48_000.0, "48 kHz, default settings"),
         (
-            "fir",
-            "default_48k",
-            48_000.0,
-            "48 kHz, default (focus off)",
-        ),
-        ("fir", "focus_48k", 48_000.0, "48 kHz, focus LR4 30–250 Hz"),
-        (
-            "fir",
             "all_kernels_48k",
             48_000.0,
-            "48 kHz, focus + rotation + keep side (all kernels)",
+            "48 kHz, phase rotation + stereo input with keep original stereo (both kernels)",
         ),
         (
-            "fir",
             "worst_192k_default_params",
             192_000.0,
-            "192 kHz, fe 5 Hz, 0.01 dB, default parameters",
+            "192 kHz, accurate down to 5 Hz, highest precision, default parameters",
         ),
         (
-            "fir",
             "worst_192k_all_kernels",
             192_000.0,
-            "192 kHz, fe 5 Hz, 0.01 dB, all kernels",
-        ),
-        (
-            "iir",
-            "default_48k",
-            48_000.0,
-            "48 kHz, fe 10 Hz, auto order, focus off",
-        ),
-        (
-            "iir",
-            "focus_48k",
-            48_000.0,
-            "48 kHz, fe 10 Hz, auto order, focus LR4 30–250 Hz, rotation, keep side",
-        ),
-        (
-            "iir",
-            "worst_192k",
-            192_000.0,
-            "192 kHz, fe 5 Hz, auto order, focus LR4, rotation, keep side",
+            "192 kHz, accurate down to 5 Hz, highest precision, both kernels",
         ),
     ];
     let rows: Vec<Value> = configs
         .iter()
-        .filter_map(|&(group, id, fs, label)| {
+        .filter_map(|&(id, fs, label)| {
             let p = Path::new("target/criterion")
-                .join(group)
+                .join("fir")
                 .join(id)
                 .join("new/estimates.json");
             let v: Value = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
             let ns = v["mean"]["point_estimate"].as_f64()? / 4096.0;
             let cpu = ns * fs / 1e9 * 100.0;
-            let engine = if group == "fir" { "linear phase" } else { "zero latency" };
-            Some(json!({"id": format!("{group}/{id}"), "engine": engine, "label": label, "fs": fs, "ns_per_frame": ns, "cpu_percent": cpu, "cpu_percent_per_channel": cpu / 2.0}))
+            Some(json!({"id": format!("fir/{id}"), "label": label, "fs": fs, "ns_per_frame": ns, "cpu_percent": cpu, "cpu_percent_per_channel": cpu / 2.0}))
         })
         .collect();
     write(

@@ -28,13 +28,10 @@ difference measured on impulse responses, which is exactly zero in exact arithme
 
 == Denormals
 
-*Linear-phase engine.* The engine has no recursion, so nothing decays towards the subnormal
+The engine has no recursion, so nothing decays towards the subnormal
 range. Inputs are `f32` widened to `f64`, so every non-zero input is at least
 $1.4 times 10^(-45)$ in magnitude, some 260 decades above the `f64` normal limit
 ($2.2 times 10^(-308)$); products with the kernels' spectra and their sums stay far above that limit
 or are exactly zero. Verification row 11 scans 60 s of output after a burst and finds no subnormal
-value, and the output decays to exact zero once the kernel span has passed.
-
-*Zero-latency engine.* Recursive sections decay exponentially after silence and would enter the
-subnormal range; they carry an alternating $plus.minus 10^(-30)$ dither, which keeps the state normal
-independently of the host's flush-to-zero setting (@ch:iir).
+value, and the output decays to exact zero once the kernel span has passed. Output samples
+below $10^(-20)$ (−400 dBFS) are set to zero, so no subnormal `f32` value can reach the host.

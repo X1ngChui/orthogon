@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0",
+  "params": {
+    "bypass": { "bool": false },
+    "engine": { "string": "zero-latency" },
+    "fir_edge": { "f32": 25.0 },
+    "fir_tolerance": { "string": "0.5db" },
+    "focus": { "bool": true },
+    "focus_high": { "f32": 250.0 },
+    "focus_high_on": { "bool": true },
+    "focus_low": { "f32": 30.0 },
+    "focus_low_on": { "bool": true },
+    "focus_slope": { "string": "24db" },
+    "iir_auto_order": { "bool": false },
+    "iir_edge": { "f32": 15.0 },
+    "iir_order": { "i32": 9 },
+    "keep_side": { "bool": true },
+    "level_law": { "f32": 0.0 },
+    "monitor": { "string": "reference" },
+    "mono_phase": { "f32": 30.0 },
+    "orientation": { "string": "left-leads" },
+    "output_gain": { "f32": 1.5 },
+    "source": { "string": "right" },
+    "width": { "f32": 75.0 }
+  },
+  "fields": { "state_version": "1" }
+}

@@ -1,10 +1,9 @@
 //! Presets (decision D42).
 //!
 //! A preset holds the musical settings only: width, mono/stereo priority, phase rotation, swap
-//! sides, keep original stereo, output, the focus band and the source. It never holds the
-//! engine (phase-exact mode), its precision, the accuracy edge, the monitor mode (including
-//! Phase match), bypass or the editor size, so loading a preset never changes the latency or a
-//! track's role.
+//! sides, keep original stereo, output and the source. It never holds the accuracy settings
+//! ("Accurate down to", precision), the monitor mode, bypass or the editor size, so loading a
+//! preset never changes the latency.
 //!
 //! Factory presets are built in and read-only. User presets are human-readable JSON files with
 //! a format version, one per preset, in `Documents\Zinc\Orthogon\Presets`; the file name is the
@@ -18,14 +17,15 @@
 //!   "format": "orthogon-preset",
 //!   "version": 1,
 //!   "name": "Club sub",
-//!   "params": { "width": 80.0, "level_law": 0.0, "focus": true, "focus_slope": "24db", … }
+//!   "params": { "width": 80.0, "level_law": 0.0, "orientation": "left-leads", … }
 //! }
 //! ```
 //!
 //! A missing parameter takes its default value and an unknown one is ignored, so presets from
-//! older and newer releases load.
+//! older and newer releases load (presets saved with the focus band of earlier builds load
+//! without it).
 
-use crate::params::{OrientationChoice, OrthogonParams, SlopeChoice, SourceChoice};
+use crate::params::{OrientationChoice, OrthogonParams, SourceChoice};
 use nice_plug::prelude::{Enum, Param, ParamSetter};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -54,18 +54,6 @@ pub struct Musical {
     pub keep_side: bool,
     /// Output gain in dB.
     pub output_gain: f32,
-    /// Focus on.
-    pub focus: bool,
-    /// Focus low edge on.
-    pub focus_low_on: bool,
-    /// Focus low edge in Hz.
-    pub focus_low: f32,
-    /// Focus high edge on.
-    pub focus_high_on: bool,
-    /// Focus high edge in Hz.
-    pub focus_high: f32,
-    /// Focus slope.
-    pub focus_slope: SlopeChoice,
     /// Source.
     pub source: SourceChoice,
 }
@@ -80,12 +68,6 @@ impl Default for Musical {
             swap_sides: false,
             keep_side: true,
             output_gain: 0.0,
-            focus: false,
-            focus_low_on: true,
-            focus_low: 30.0,
-            focus_high_on: true,
-            focus_high: 250.0,
-            focus_slope: SlopeChoice::Db24,
             source: SourceChoice::Mid,
         }
     }
@@ -113,12 +95,6 @@ impl Musical {
             swap_sides: params.orientation.value() == OrientationChoice::RightLeads,
             keep_side: params.keep_side.value(),
             output_gain: params.output_gain.value(),
-            focus: params.focus.value(),
-            focus_low_on: params.focus_low_on.value(),
-            focus_low: params.focus_low.value(),
-            focus_high_on: params.focus_high_on.value(),
-            focus_high: params.focus_high.value(),
-            focus_slope: params.focus_slope.value(),
             source: params.source.value(),
         }
     }
@@ -131,12 +107,6 @@ impl Musical {
             && self.swap_sides == other.swap_sides
             && self.keep_side == other.keep_side
             && close(self.output_gain, other.output_gain)
-            && self.focus == other.focus
-            && self.focus_low_on == other.focus_low_on
-            && close(self.focus_low, other.focus_low)
-            && self.focus_high_on == other.focus_high_on
-            && close(self.focus_high, other.focus_high)
-            && self.focus_slope == other.focus_slope
             && self.source == other.source
     }
 
@@ -166,13 +136,7 @@ impl Musical {
         );
         set(setter, &params.keep_side, self.keep_side);
         set(setter, &params.output_gain, self.output_gain);
-        set(setter, &params.focus_low_on, self.focus_low_on);
-        set(setter, &params.focus_low, self.focus_low);
-        set(setter, &params.focus_high_on, self.focus_high_on);
-        set(setter, &params.focus_high, self.focus_high);
-        set(setter, &params.focus_slope, self.focus_slope);
         set(setter, &params.source, self.source);
-        set(setter, &params.focus, self.focus);
     }
 
     /// The preset file contents (pretty-printed JSON).
@@ -192,12 +156,6 @@ impl Musical {
                 }),
                 "keep_side": self.keep_side,
                 "output_gain": self.output_gain,
-                "focus": self.focus,
-                "focus_low_on": self.focus_low_on,
-                "focus_low": self.focus_low,
-                "focus_high_on": self.focus_high_on,
-                "focus_high": self.focus_high,
-                "focus_slope": enum_id(self.focus_slope),
                 "source": enum_id(self.source),
             }
         });
@@ -225,12 +183,6 @@ impl Musical {
                 .map_or(d.swap_sides, |o| o == OrientationChoice::RightLeads),
             keep_side: flag("keep_side", d.keep_side),
             output_gain: num("output_gain", d.output_gain).clamp(-24.0, 12.0),
-            focus: flag("focus", d.focus),
-            focus_low_on: flag("focus_low_on", d.focus_low_on),
-            focus_low: num("focus_low", d.focus_low).clamp(15.0, 200.0),
-            focus_high_on: flag("focus_high_on", d.focus_high_on),
-            focus_high: num("focus_high", d.focus_high).clamp(60.0, 2000.0),
-            focus_slope: enum_from_id(id("focus_slope")).unwrap_or(d.focus_slope),
             source: enum_from_id(id("source")).unwrap_or(d.source),
         })
     }
@@ -243,53 +195,52 @@ pub struct Preset {
     pub name: String,
     /// Built in and read-only.
     pub factory: bool,
+    /// One-sentence plain-language description (factory presets; naming rule, D45).
+    pub description: &'static str,
     /// The settings.
     pub values: Musical,
 }
 
-/// The factory presets, in browser order.
+/// The factory presets, in browser order (decision D42).
 pub fn factory() -> Vec<Preset> {
     let d = Musical::default();
-    let band = |low: f32, high: f32, slope| Musical {
-        focus: true,
-        focus_low_on: true,
-        focus_low: low,
-        focus_high_on: true,
-        focus_high: high,
-        focus_slope: slope,
-        ..d
-    };
     let list = [
-        (DEFAULT_NAME, d),
+        (
+            DEFAULT_NAME,
+            "Full width with the level difference split evenly between mono and stereo playback.",
+            d,
+        ),
         (
             "Club sub",
+            "Wide, while the mono sum keeps its level: for club systems and other mono playback.",
             Musical {
                 width: 80.0,
                 level_law: 0.0,
-                ..band(30.0, 120.0, SlopeChoice::Db24)
+                ..d
             },
         ),
         (
             "Headphones wide",
+            "Full width with a steady stereo loudness: for headphones and streaming.",
             Musical {
                 level_law: 1.0,
                 ..d
             },
         ),
         (
-            "Focused sub (40\u{2013}120 Hz)",
-            band(40.0, 120.0, SlopeChoice::Db24),
+            "Gentle",
+            "Half width, for a noticeable but moderate spread.",
+            Musical { width: 50.0, ..d },
         ),
         (
-            "Gentle",
-            Musical {
-                width: 50.0,
-                ..band(30.0, 250.0, SlopeChoice::Db12)
-            },
+            "Subtle",
+            "A hint of width, for full mixes or bass that is already stereo.",
+            Musical { width: 30.0, ..d },
         ),
-        ("Upper bass", band(80.0, 250.0, SlopeChoice::Db24)),
         (
             "Classic quadrature",
+            "The original two-channel trick: one channel unchanged, the other phase-shifted by \
+             90°.",
             Musical {
                 level_law: 1.0,
                 mono_phase: 45.0,
@@ -298,9 +249,10 @@ pub fn factory() -> Vec<Preset> {
         ),
     ];
     list.into_iter()
-        .map(|(name, values)| Preset {
+        .map(|(name, description, values)| Preset {
             name: name.to_string(),
             factory: true,
+            description,
             values,
         })
         .collect()
@@ -399,6 +351,7 @@ impl Library {
                 Some(Preset {
                     name,
                     factory: false,
+                    description: "",
                     values,
                 })
             })
@@ -506,14 +459,7 @@ mod tests {
         for p in factory() {
             let text = p.values.to_json(&p.name);
             assert_eq!(Musical::from_json(&text), Ok(p.values), "{}", p.name);
-            // Focus edges satisfy the design rule fH ≥ 2 fL (decision D2).
-            if p.values.focus {
-                assert!(
-                    p.values.focus_high >= 2.0 * p.values.focus_low,
-                    "{}",
-                    p.name
-                );
-            }
+            assert!(!p.description.is_empty(), "{} has no description", p.name);
         }
     }
 
