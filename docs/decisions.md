@@ -137,6 +137,7 @@ planning review; numbers marked *(tests)* come from the Rust test suite.
 
 - Row 9 (T1 wording "y[0] = ∏ c_U"): the mid path is U·P_f, which since D4 always includes the guard's all-pass (and the focus all-passes when focus is on), so the first output sample is ∏ c_U · ∏ b0(P_f). Measured: equal to 3.5e-16 relative.
 - Rows 4 and 10: the sine is placed where the profile is 1 (the profile peak with focus, above 10·fe without).
+- Rows 1, 8 and 9 (zero-latency part): since the default level law became λ = ½ (D28), these tests start their processors at λ = 0 explicitly. Their properties assume λ = 0 from the first sample; starting from the default would ramp λ from ½ to 0 during the first 20 ms. Criteria and inputs are unchanged.
 - Row 11, silence after a burst: a recursive filter does not reach exact zero after its tail. The check is: at most 1e-6 of full scale after the reported tail, and exactly zero in the last second of the 60 s (D30).
 
 ## Vendor metadata
