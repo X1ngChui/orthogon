@@ -44,7 +44,7 @@ Both engines realise @eq:law with $cal(P)_"ref" = cal(U) cal(P)_f$ in the same s
     [Parameter], [Range], [Default], [Auto.],
     table.hline(stroke: 0.5pt),
     [Width $w$], [0–100 %, $theta = (pi\/2) w$], [100 %], [yes],
-    [Level law $lambda$], [$[0, 1]$; presets 0, ½, 1], [0 (mono-locked)], [yes],
+    [Level law $lambda$], [$[0, 1]$; presets 0, ½, 1 (@tab:levels)], [½ (Balanced)], [yes],
     [Mono phase $phi_0$], [$-180 degree$ … $180 degree$ (exact above $f_e$)], [$0 degree$], [yes],
     [Orientation $sigma$], [L leads ($-1$) / R leads ($+1$)], [L leads], [yes#super[a]],
     [Keep input side $kappa$], [on / off], [on], [yes#super[a]],
@@ -81,7 +81,8 @@ $S_"in" = 1/2 (L_"in" - R_"in")$, as the law defines.]
   mixing and rendering. Zero latency: for live playing and tracking; dispersive mono,
   quadrature error $<= epsilon$, and companion tracks need reference mode to keep their mono
   alignment.
-- *Level-law presets.* Mono-locked ($lambda = 0$), balanced ($1\/2$), power-locked (1).
+- *Level-law presets.* Club / Mono first ($lambda = 0$), Balanced ($1\/2$, the default),
+  Headphones / Streaming first (1); see @tab:levels.
 - *Classic preset.* $lambda = 1$, $theta = 90 degree$, $sigma = -1$, $phi_0 = 45 degree$, focus off:
   $L = x$, $R = cal(H) x$ (@cor:classic).
 - *Monitor.* Stereo; Mono $(M, M)$ to audition the fold-down; Side $(S, -S)$ to audition what is
@@ -94,5 +95,6 @@ $S_"in" = 1/2 (L_"in" - R_"in")$, as the law defines.]
 The interface displays the theoretical correlation $cos theta$ next to the measured Pearson
 correlation of the output; the latency in samples and milliseconds; the FIR length $N$ (and $delta$),
 or the IIR order $n$ with its $epsilon$ and level-difference bound; and the in-band mono and stereo
-power gains $lambda dot 20 log_10 cos(theta\/2)$ and $-(1 - lambda) dot 20 log_10 cos(theta\/2)$. With the
+power gains $lambda dot 20 log_10 cos(theta\/2)$ and $-(1 - lambda) dot 20 log_10 cos(theta\/2)$, side by
+side. With the
 normalised profile these in-band values are exact at the focus peak $f^*$, which is also displayed.

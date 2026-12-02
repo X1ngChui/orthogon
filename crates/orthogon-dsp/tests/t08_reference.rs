@@ -26,7 +26,9 @@ fn run(
     let mut p = Processor::new(
         ProcessorConfig::new(FS),
         Box::new(set.clone()),
+        // λ = 0 from the first sample (the proposition's hypothesis; the default is ½).
         AutoParams {
+            level_law: 0.0,
             keep_input_side: keep_side,
             ..AutoParams::default()
         },

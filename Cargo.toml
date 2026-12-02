@@ -21,6 +21,10 @@ criterion = { version = "0.8.2", default-features = false, features = ["cargo_be
 nice-plug = "=0.4.2"
 clap-sys = "=0.5.0"
 rtrb = "=0.4.1"
+png = "0.18.1"
+nice-plug-egui = "=0.6.0"
+# The egui version nice-plug-egui is built on (it does not re-export egui).
+egui = { version = "=0.37.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

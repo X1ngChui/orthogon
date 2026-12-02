@@ -1,6 +1,6 @@
 [package]
 name = "orthogon-tools"
-description = "Developer tools for Orthogon: FIR length calibration, figure data, reports, plug-in bundles."
+description = "Developer tools for Orthogon: FIR length calibration, figure data, reports, plug-in bundles, editor screenshots."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,9 @@ orthogon-dsp.workspace = true
 orthogon-plugin = { path = "../../crates/orthogon-plugin" }
 realfft.workspace = true
 serde_json.workspace = true
+egui.workspace = true
+nice-plug.workspace = true
+png.workspace = true
 
 [lints]
 workspace = true

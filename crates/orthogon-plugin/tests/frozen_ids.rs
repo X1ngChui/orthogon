@@ -70,7 +70,7 @@ fn frozen_variants() -> Vec<Variants> {
 }
 
 /// Persisted (non-parameter) fields. Append only.
-const FROZEN_FIELDS: &[&str] = &["state_version"];
+const FROZEN_FIELDS: &[&str] = &["state_version", "ui_scale"];
 
 fn kind(p: &ParamPtr) -> &'static str {
     match p {

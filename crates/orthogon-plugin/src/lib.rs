@@ -8,15 +8,21 @@
 //! * [`brand`] – vendor and product identity (one constant, all IDs derived from it);
 //! * [`params`] – host parameters with frozen IDs, and their DSP snapshot;
 //! * [`engine`] – processor, kernel designer thread, transport resets, bypass;
+//! * [`editor`] – the egui editor; [`telemetry`] – display data from the audio thread;
+//! * [`preview`] – runs the editor and the engine without a host (preview app, screenshots,
+//!   editor tests);
 //! * [`designer`] – the worker thread that designs kernel sets;
 //! * [`transport`] – when playback changes require clearing the state;
 //! * [`state`] – saved-state versioning and migration.
 
 pub mod brand;
 pub mod designer;
+pub mod editor;
 pub mod engine;
 pub mod params;
+pub mod preview;
 pub mod state;
+pub mod telemetry;
 pub mod transport;
 
 use engine::Engine;
@@ -24,6 +30,7 @@ use nice_plug::prelude::*;
 use params::OrthogonParams;
 use state::Migrated;
 use std::sync::Arc;
+use telemetry::{Feed, Tap};
 use transport::TransportInfo;
 
 /// The plug-in instance.
@@ -32,14 +39,21 @@ pub struct Orthogon {
     params: Arc<OrthogonParams>,
     engine: Option<Engine>,
     reported_latency: u32,
+    /// Display data for the editor (audio-thread end).
+    tap: Tap,
+    /// Editor end of the display data, moved into the editor when it is created.
+    feed: Option<Feed>,
 }
 
 impl Default for Orthogon {
     fn default() -> Self {
+        let (tap, feed) = telemetry::channel();
         Self {
             params: Arc::new(OrthogonParams::default()),
             engine: None,
             reported_latency: 0,
+            tap,
+            feed: Some(feed),
         }
     }
 }
@@ -62,10 +76,14 @@ impl Plugin for Orthogon {
 
     type SysExMessage = ();
     type BackgroundTask = ();
-    type Editor = ();
+    type Editor = nice_plug_egui::EguiEditor<editor::OrthogonEditor>;
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
+    }
+
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
+        editor::create(self.params.clone(), self.feed.take()?)
     }
 
     fn filter_state(state: &mut PluginState) {
@@ -125,6 +143,8 @@ impl Plugin for Orthogon {
             return ProcessStatus::Error("expected a stereo buffer");
         };
         engine.process(left, right, &settings, &transport);
+        self.tap.feed(left, right, engine.sample_rate());
+        self.tap.status(engine.status());
         let latency = engine.latency();
         if latency != self.reported_latency {
             context.set_latency_samples(latency);

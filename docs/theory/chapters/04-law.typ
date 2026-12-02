@@ -99,13 +99,24 @@ mono level and stereo power; $lambda$ only distributes it (@fig:levels):
     table.hline(),
     [], [$lambda$], [mono at $theta = 90 degree$], [stereo power at $theta = 90 degree$],
     table.hline(stroke: 0.5pt),
-    [Mono-locked], [$0$], [$0$ dB], [$+3.01$ dB],
-    [Balanced], [$1\/2$], [$-1.51$ dB], [$+1.51$ dB],
-    [Power-locked], [$1$], [$-3.01$ dB], [$0$ dB],
+    [Club / Mono first], [$0$], [$0$ dB], [$+3.01$ dB],
+    [Balanced (default)], [$1\/2$], [$-1.51$ dB], [$+1.51$ dB],
+    [Headphones / Streaming first], [$1$], [$-3.01$ dB], [$0$ dB],
     table.hline(),
   ),
-  caption: [Level-law presets.],
+  caption: [Level-law presets, named by the playback they favour.],
 ) <tab:levels>
+
+#decision[The default level law is $lambda = 1\/2$ ("Balanced"): at full width the mono fold-down
+is $1.51$ dB quieter and the stereo power $1.51$ dB louder, the same split as the $-4.5$ dB pan
+law. The presets are named by playback target. $lambda = 0$ ("Club / Mono first") keeps the
+low end constant on mono club systems and, at low frequencies, on loudspeakers, which hear
+mostly the fold-down. $lambda = 1$ ("Headphones / Streaming first") keeps the level constant on
+headphones and in stereo loudness measurements. The editor shows the in-band mono-fold and
+stereo-power changes side by side, so the trade-off stays visible. No perceptual compensation
+term is added: the two read-outs are exact, and any perceptual weighting would depend on the
+playback system. (The original specification defaulted to $lambda = 0$ and called the presets
+mono-locked, balanced and power-locked.)]
 
 #figure(
   image("../figures/levels.svg", width: 100%),
@@ -132,7 +143,7 @@ $phi_0 = 45 degree$, the law gives $L = x$ and $R = cal(H) x$.
 #proof[With $lambda = 1$, $L = cal(R)_(phi_0) (cos(theta/2) + sigma sin(theta/2) cal(H)) x = cal(R)_(phi_0 + sigma theta\/2) x$
 and $R = cal(R)_(phi_0 - sigma theta\/2) x$; substitute.]
 
-The classic technique is the power-locked law with an extra $45 degree$ rotation of the mono
+The classic technique is the $lambda = 1$ law with an extra $45 degree$ rotation of the mono
 fold-down. The default here ($phi_0 = 0$) keeps the fold-down an unrotated copy of the input,
 preserving the sub's phase relation to a mono kick when the mix is summed.
 
@@ -147,7 +158,7 @@ the outputs of fixed filters, $1/2 (L[n] + R[n]) = (cal(R)_(phi_0) cal(P)_"ref" 
 #proof[With $lambda = 0$, $g_M equiv 1$, so $M = cal(R)_(phi_0) cal(P)_"ref" x$ has no
 time-varying factor. All time-varying gains multiply only terms of $S$, which cancel in $L + R$.]
 
-In the mono-locked mode the width can be automated, modulated or switched without any effect on
+With $lambda = 0$ ("Club / Mono first") the width can be automated, modulated or switched without any effect on
 the mono mix; orientation changes are implemented as a ramp of $sigma$ through 0.
 
 == A dry/wet mix is a width setting
@@ -158,7 +169,7 @@ $theta = 0$ with $kappa = 1$: $M_"dry" = cal(R)_(phi_0) cal(P)_"ref" x$,
 $S_"dry" = cal(R)_(phi_0) cal(P)_"ref" S_"in"$. For $m in [0, 1]$, the mix
 $(1 - m) dot "dry" + m dot "wet"$ is the output of @eq:law with
 $ g'_M = 1 + m (g_M - 1), quad g'_S = m g_S, quad kappa' = (1 - m) + m kappa. $
-+ If $lambda = 0$ and $kappa = 1$ (the defaults), the mix equals the processor at width
++ If $lambda = 0$ and $kappa = 1$, the mix equals the processor at width
   $theta' = 2 arctan(m tan(theta\/2))$ exactly, for every input, focus profile, $phi_0$ and $sigma$.
 + For $lambda > 0$, where $tilde(W) = 1$ the generated part of the mix has the effective width
   $theta' = 2 arctan(g'_S \/ g'_M)$ and therefore the correlation, phase difference, level
@@ -174,7 +185,7 @@ $tan(Theta'\/2) = g'_S \/ g'_M = tan(theta'\/2)$, and every listed property depe
 through $Theta$.]
 
 #decision[There is no internal dry/wet (Mix) parameter: by @prop:mix it would only duplicate
-Width (exactly so with the defaults), and with $kappa = 0$ it would re-inject the input side
+Width (exactly so for $lambda = 0$), and with $kappa = 0$ it would re-inject the input side
 that this setting exists to remove. Width, Level law and Output gain cover everything a mix
 control could do.]
 

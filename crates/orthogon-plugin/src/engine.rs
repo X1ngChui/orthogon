@@ -14,6 +14,7 @@
 
 use crate::designer::Designer;
 use crate::params::Settings;
+use crate::telemetry::Status;
 use crate::transport::{ResetCause, TransportInfo, TransportWatch};
 use orthogon_dsp::{
     DesignSpec, Engine as EngineKind, Monitor, Processor, ProcessorConfig, ReadOuts,
@@ -109,6 +110,18 @@ impl Engine {
     /// Closed-form read-outs for the display.
     pub fn readouts(&self) -> ReadOuts {
         self.processor.readouts()
+    }
+
+    /// What the editor shows: the read-outs, and whether a requested structural change is
+    /// still being designed, warmed up or crossfaded. Real-time safe.
+    pub fn status(&self) -> Status {
+        Status {
+            readouts: self.processor.readouts(),
+            updating: self.unsent
+                || self.processor.is_transitioning()
+                || self.processor.active_set().spec() != self.wanted,
+            sample_rate: self.sample_rate,
+        }
     }
 
     /// The most recent transport-driven reset, if any.

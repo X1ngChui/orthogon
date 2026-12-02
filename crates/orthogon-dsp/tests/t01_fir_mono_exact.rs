@@ -92,10 +92,14 @@ fn row01_fir_mono_exact() {
 
         // Processor level: realistic automation through the smoothers, f32 in-place path.
         let x = to_f32_grid(&white_noise(n, 5, 0.9));
+        // λ = 0 from the first sample (the theorem's hypothesis; the default is ½).
         let mut p = Processor::new(
             ProcessorConfig::new(FS),
             set.clone(),
-            AutoParams::default(),
+            AutoParams {
+                level_law: 0.0,
+                ..AutoParams::default()
+            },
             Source::Mid,
             Monitor::Stereo,
         );

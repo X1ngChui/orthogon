@@ -12,6 +12,8 @@ pub const ACCURACY_EDGE_IIR_DEFAULT_HZ: f64 = 10.0;
 pub const SMOOTHING_SECONDS: f64 = 0.020;
 /// Default convolution block length `B`.
 pub const DEFAULT_BLOCK_SIZE: usize = 256;
+/// Default level law `λ = ½` ("Balanced", decision D28).
+pub const LEVEL_LAW_DEFAULT: f64 = 0.5;
 
 /// Engine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -75,7 +77,9 @@ impl Orientation {
 pub struct AutoParams {
     /// Width `w ∈ [0, 1]`; the width angle is `θ = (π/2)·w`.
     pub width: f64,
-    /// Level law `λ ∈ [0, 1]` (0 mono-locked, ½ balanced, 1 power-locked).
+    /// Level law `λ ∈ [0, 1]`: 0 keeps the mono fold-down level ("Club / Mono first"), 1 keeps
+    /// the stereo power ("Headphones / Streaming first"), ½ splits the difference ("Balanced",
+    /// the default, decision D28).
     pub level_law: f64,
     /// Common rotation `φ0` in degrees, `[−180, 180]`.
     pub mono_phase_deg: f64,
@@ -91,7 +95,7 @@ impl Default for AutoParams {
     fn default() -> Self {
         Self {
             width: 1.0,
-            level_law: 0.0,
+            level_law: LEVEL_LAW_DEFAULT,
             mono_phase_deg: 0.0,
             orientation: Orientation::LeftLeads,
             keep_input_side: true,

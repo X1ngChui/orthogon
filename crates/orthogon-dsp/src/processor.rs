@@ -142,6 +142,14 @@ impl ActiveSet<'_> {
             Self::Iir(s) => s.latency(),
         }
     }
+
+    /// The specification the set was designed from.
+    pub fn spec(&self) -> DesignSpec {
+        match self {
+            Self::Fir(s) => DesignSpec::Fir(s.spec),
+            Self::Iir(s) => DesignSpec::Iir(s.spec),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

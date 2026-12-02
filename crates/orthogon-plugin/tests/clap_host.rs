@@ -413,7 +413,7 @@ const DEFAULT_PARAMS: &[(&str, &str)] = &[
     ("focus_low_on", r#"{"bool":true}"#),
     ("focus_slope", r#"{"string":"24db"}"#),
     ("keep_side", r#"{"bool":true}"#),
-    ("level_law", r#"{"f32":0.0}"#),
+    ("level_law", r#"{"f32":0.5}"#),
     ("monitor", r#"{"string":"stereo"}"#),
     ("mono_phase", r#"{"f32":0.0}"#),
     ("orientation", r#"{"string":"left-leads"}"#),
@@ -507,6 +507,20 @@ fn row15_saved_state_is_versioned_and_stable() {
         "state without version: width not restored",
         f64::from(u8::from(
             json(&inst.save())["params"]["width"] != serde_json::json!({"f32": 40.0}),
+        )),
+        0.0,
+    );
+
+    // (c2) A state saved with the level-law default of M2/M3 (λ = 0) keeps it: the new default
+    // (λ = ½, decision D28) applies to new instances only. The golden state cannot show this,
+    // because its level law equals the new default.
+    let pre_d28 = golden_state(&[("level_law", r#"{"f32":0.0}"#)], Some(1));
+    let inst = Instance::new();
+    assert!(inst.load(&pre_d28));
+    row.case(
+        "state with λ = 0 (default before D28): level law not restored",
+        f64::from(u8::from(
+            json(&inst.save())["params"]["level_law"] != serde_json::json!({"f32": 0.0}),
         )),
         0.0,
     );

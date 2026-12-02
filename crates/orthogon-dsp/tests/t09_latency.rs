@@ -84,10 +84,14 @@ fn row09_iir_latency() {
                 let set = iir_set(FS, fe, order, focus);
                 let lead: f64 = set.pair.u.iter().product::<f64>()
                     * set.profile.p.iter().map(|s| s.b0).product::<f64>();
+                // λ = 0, so the mono fold-down is the mid path at unit gain (gM = 1).
                 let mut p = Processor::new(
                     ProcessorConfig::new(FS),
                     set.clone(),
-                    AutoParams::default(),
+                    AutoParams {
+                        level_law: 0.0,
+                        ..AutoParams::default()
+                    },
                     Source::Mid,
                     Monitor::Mono,
                 );

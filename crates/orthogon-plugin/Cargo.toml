@@ -23,6 +23,8 @@ clap-test-host = []
 [dependencies]
 orthogon-dsp.workspace = true
 nice-plug.workspace = true
+nice-plug-egui.workspace = true
+egui.workspace = true
 rtrb.workspace = true
 serde_json.workspace = true
 

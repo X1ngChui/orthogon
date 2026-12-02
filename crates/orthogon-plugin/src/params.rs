@@ -103,6 +103,9 @@ pub struct OrthogonParams {
     /// Saved-state format version (see `state.rs`).
     #[persist = "state_version"]
     pub state_version: AtomicU32,
+    /// Editor size in percent of the 960 × 600 point canvas (75–250), saved with the project.
+    #[persist = "ui_scale"]
+    pub ui_scale: AtomicU32,
 
     #[id = "width"]
     pub width: FloatParam,
@@ -151,6 +154,13 @@ pub struct OrthogonParams {
     pub iir_order: IntParam,
 }
 
+/// Default editor size in percent.
+pub const UI_SCALE_DEFAULT: u32 = 100;
+/// Smallest editor size in percent.
+pub const UI_SCALE_MIN: u32 = 75;
+/// Largest editor size in percent.
+pub const UI_SCALE_MAX: u32 = 250;
+
 fn hz(name: &str, default: f32, min: f32, max: f32) -> FloatParam {
     FloatParam::new(
         name,
@@ -171,6 +181,7 @@ impl Default for OrthogonParams {
     fn default() -> Self {
         Self {
             state_version: AtomicU32::new(state::STATE_VERSION),
+            ui_scale: AtomicU32::new(UI_SCALE_DEFAULT),
             width: FloatParam::new(
                 "Width",
                 100.0,
@@ -182,9 +193,13 @@ impl Default for OrthogonParams {
             .with_unit(" %")
             .with_step_size(0.1)
             .with_value_to_string(formatters::v2s_f32_rounded(1)),
-            level_law: FloatParam::new("Level law", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })
-                .with_step_size(0.01)
-                .with_value_to_string(formatters::v2s_f32_rounded(2)),
+            level_law: FloatParam::new(
+                "Level law",
+                dsp::LEVEL_LAW_DEFAULT as f32,
+                FloatRange::Linear { min: 0.0, max: 1.0 },
+            )
+            .with_step_size(0.01)
+            .with_value_to_string(formatters::v2s_f32_rounded(2)),
             mono_phase: FloatParam::new(
                 "Mono phase",
                 0.0,
@@ -366,6 +381,13 @@ impl OrthogonParams {
                 IirOrder::Fixed(self.iir_order.value() as usize)
             },
         }
+    }
+
+    /// Editor size in percent, clamped to 75–250.
+    pub fn ui_scale(&self) -> u32 {
+        self.ui_scale
+            .load(Ordering::Relaxed)
+            .clamp(UI_SCALE_MIN, UI_SCALE_MAX)
     }
 
     /// Saved-state format version currently held (see `state.rs`).

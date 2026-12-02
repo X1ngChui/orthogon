@@ -11,11 +11,14 @@
 //!   `bench.json` (run `cargo bench -p orthogon-dsp --bench dsp` first).
 //! * `bundle [out-dir]` – builds the plug-in (release) and lays out the VST3 bundle
 //!   `Orthogon.vst3` (default `target/bundled`).
+//! * `screenshot [out-dir]` – renders editor screenshots at several scales without a window
+//!   (default `target/screenshots`).
 
 mod bundle;
 mod calibrate;
 mod figures;
 mod reports;
+mod screenshot;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,9 +35,10 @@ fn main() {
             "docs/theory/generated/bench.json",
         ))),
         Some("bundle") => bundle::run(std::path::Path::new(&arg(1, "target/bundled"))),
+        Some("screenshot") => screenshot::run(std::path::Path::new(&arg(1, "target/screenshots"))),
         _ => {
             eprintln!(
-                "usage: orthogon-tools <calibrate-fir | figure-data [dir] | verify-report [in] [out] | bench-report [out] | bundle [dir]>"
+                "usage: orthogon-tools <calibrate-fir | figure-data [dir] | verify-report [in] [out] | bench-report [out] | bundle [dir] | screenshot [dir]>"
             );
             std::process::exit(2);
         }
