@@ -364,8 +364,20 @@ impl Library {
         &self.dir
     }
 
-    fn path(&self, name: &str) -> PathBuf {
-        self.dir.join(format!("{name}.{EXTENSION}"))
+    /// The file of the preset `name`. Names come from the user and from saved projects (the
+    /// preset in use), so a name that is not a valid preset name, or whose file would lie
+    /// outside the folder, is refused: no path outside the preset folder is ever read, written
+    /// or deleted.
+    fn path(&self, name: &str) -> Result<PathBuf, String> {
+        let invalid = || format!("\u{201c}{name}\u{201d} is not a valid preset name.");
+        if validate_name(name).ok().as_deref() != Some(name) {
+            return Err(invalid());
+        }
+        let path = self.dir.join(format!("{name}.{EXTENSION}"));
+        if path.parent() != Some(self.dir.as_path()) {
+            return Err(invalid());
+        }
+        Ok(path)
     }
 
     /// All readable presets in the folder, sorted by name (case-insensitive). Files that are
@@ -397,18 +409,19 @@ impl Library {
 
     /// Whether a user preset with this name exists.
     pub fn exists(&self, name: &str) -> bool {
-        self.path(name).is_file()
+        self.path(name).is_ok_and(|p| p.is_file())
     }
 
     /// Writes (or overwrites) the preset `name`.
     pub fn save(&self, name: &str, values: &Musical) -> Result<(), String> {
         let name = validate_name(name)?;
+        let path = self.path(&name)?;
         std::fs::create_dir_all(&self.dir)
             .map_err(|e| format!("Could not create the preset folder ({e})."))?;
         let tmp = self.dir.join(format!("{name}.{EXTENSION}.tmp"));
         std::fs::write(&tmp, values.to_json(&name))
             .map_err(|e| format!("Could not save the preset ({e})."))?;
-        std::fs::rename(&tmp, self.path(&name)).map_err(|e| {
+        std::fs::rename(&tmp, &path).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!("Could not save the preset ({e}).")
         })
@@ -416,6 +429,7 @@ impl Library {
 
     /// Renames the preset `old` to `new` (which must not exist yet).
     pub fn rename(&self, old: &str, new: &str) -> Result<(), String> {
+        let old_path = self.path(old)?;
         let new = validate_name(new)?;
         if new == old {
             return Ok(());
@@ -425,17 +439,17 @@ impl Library {
                 "A preset named \u{201c}{new}\u{201d} already exists."
             ));
         }
-        let text = std::fs::read_to_string(self.path(old))
+        let text = std::fs::read_to_string(&old_path)
             .map_err(|e| format!("Could not read the preset ({e})."))?;
         let values = Musical::from_json(&text)?;
-        std::fs::remove_file(self.path(old))
+        std::fs::remove_file(&old_path)
             .map_err(|e| format!("Could not rename the preset ({e})."))?;
         self.save(&new, &values)
     }
 
     /// Deletes the preset `name`.
     pub fn delete(&self, name: &str) -> Result<(), String> {
-        std::fs::remove_file(self.path(name))
+        std::fs::remove_file(self.path(name)?)
             .map_err(|e| format!("Could not delete the preset ({e})."))
     }
 }
@@ -513,6 +527,37 @@ mod tests {
         assert_eq!(m.level_law, 0.5);
         assert!(Musical::from_json(r#"{"format":"other"}"#).is_err());
         assert!(Musical::from_json("not json").is_err());
+    }
+
+    #[test]
+    fn names_from_saved_projects_cannot_leave_the_folder() {
+        let lib = temp_library("traversal");
+        lib.save("inside", &Musical::default()).unwrap();
+        // A preset file next to the folder, where a crafted name would point.
+        let outside = lib.dir().parent().unwrap().join("outside.json");
+        std::fs::write(&outside, Musical::default().to_json("outside")).unwrap();
+        let bad = [
+            "../outside",
+            r"..\outside",
+            r"C:\outside",
+            "/outside",
+            " inside",
+            "inside ",
+            "..",
+        ];
+        for name in bad {
+            assert!(!lib.exists(name), "{name:?}");
+            assert!(lib.delete(name).is_err(), "{name:?}");
+            assert!(lib.rename(name, "renamed").is_err(), "{name:?}");
+        }
+        for name in &bad[..4] {
+            assert!(lib.rename("inside", name).is_err(), "{name:?}");
+            assert!(lib.save(name, &Musical::default()).is_err(), "{name:?}");
+        }
+        assert!(outside.is_file(), "a file outside the folder was touched");
+        assert!(lib.exists("inside"));
+        std::fs::remove_file(outside).unwrap();
+        std::fs::remove_dir_all(lib.dir()).unwrap();
     }
 
     #[test]
