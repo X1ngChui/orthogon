@@ -30,7 +30,9 @@ The plug-in has no editor yet (M4); FL Studio shows its generic parameter view.
 
 Please report the FL Studio version and, for any failed check, what you heard or saw.
 
-## Zero-latency engine (added in M3)
+## Zero-latency engine (added in M3; to be run in M5)
+
+Moved to the M5 validation at the owner's decision; not yet run.
 
 | # | Action | Expected |
 |---|---|---|
@@ -38,3 +40,4 @@ Please report the FL Studio version and, for any failed check, what you heard or
 | 12 | With *Zero latency*, change *Focus* or *Accuracy edge (zero latency)* while playing. | The change takes effect after 0.2–1 s with a smooth 20 ms crossfade, no clicks. |
 | 13 | Insert a second Orthogon on a kick track with *Monitor = Reference* (same engine settings), and fold the master to mono. | Kick and sub keep their phase relation: the mono low end is as full as with both plug-ins removed from the chain. |
 | 14 | Repeat checks 1, 5, 6, 7 and 9 with *Zero latency*. | Same results. |
+| 15 | With *Zero latency* and Width 100 %, toggle the effect slot's switch, then Orthogon's *Bypass* parameter, with the master folded to mono. | Orthogon's *Bypass*: the widening fades out and the mono low end does not change (phase-aligned bypass). Note whether FL Studio's slot switch behaves the same (it drives the parameter) or gives the untouched input (it removes the plug-in). |

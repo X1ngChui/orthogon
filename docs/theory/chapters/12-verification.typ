@@ -35,7 +35,7 @@ not meet one is reported as failing, never loosened.
     [4. @thm:conservation], [in-band sine: mono and stereo power gains; FIR against the law with realised kernel amplitudes (and the ideal law at $delta = 0.01$ dB)], [$plus.minus 0.01$ dB],
     [5. @prop:iir-ripple], [pair response on a dense log grid over $[f_e, f_s\/2 - f_e]$; reference coefficients], [error $<= epsilon + 10^(-6) degree$; coefficients to $10^(-12)$],
     [6. @prop:ild, @thm:lr-focus], [IIR, focus on, $theta = 90 degree$: ILD over $[f_e, f_s\/2 - f_e]$; below $f_e$ recorded], [$<=$ bound $+ 10^(-3)$ dB],
-    [7. @lem:lr], [cascaded LR2/LR4 responses on a dense grid], [$abs("LP" + "HP" - cal(P))$, $abs(op("Im")("HP"\/cal(P))) <= 10^(-9)$],
+    [7. @lem:lr], [cascaded LR2/LR4 responses on a dense grid], [$abs(op("Im")("HP"\/cal(P))) <= 10^(-9)$, $abs("LP" + "HP" - cal(P)) <= 10^(-8)$],
     [8. @prop:reference], [IIR: companion track in reference mode plus processed sub, against the all-pass of the sum], [$<= 2^(-20)$ relative],
     [9. Latency], [impulse at $n = 0$: FIR mid-path peak position; IIR reported latency and first output sample], [FIR: exactly $D + B$; IIR: latency 0 and $y[0] = product c_U != 0$],
     [10. @prop:peaks (i)], [in-band sine amplitude per channel (FIR: realised kernel amplitudes)], [$A g_M \/ cos(theta\/2) plus.minus 0.01$ dB],
@@ -47,13 +47,15 @@ not meet one is reported as failing, never loosened.
 ) <tab:tests>
 
 
-#decision[Three criteria differ from the original specification, which would have made them fail
-by construction at the default settings. Row 9: the IIR mid path is a dispersive all-pass whose
+#decision[Four criteria differ from the original specification. Three would have failed by
+construction at the default settings, one in an extreme case. Row 9: the IIR mid path is a dispersive all-pass whose
 impulse response peaks at sample 4, not 0, so the test checks the reported latency and that the
 output starts at sample 0. Rows 4 and 10: the FIR side path's amplitude may deviate from 1 by the
 design tolerance (up to $plus.minus 0.024$ dB of stereo level at 40–100 Hz for 0.1 dB), so the FIR is
 compared with the law evaluated with its realised kernel amplitudes, keeping $plus.minus 0.01$ dB.
-Row 6: the level-difference bound holds on $[f_e, f_s\/2 - f_e]$ (@thm:lr-focus). Wording, numbers
+Row 6: the level-difference bound holds on $[f_e, f_s\/2 - f_e]$ (@thm:lr-focus). Row 7: the sum
+identity is checked to $10^(-8)$, because rounding the coefficients to `f64` leaves up to
+$1.2 times 10^(-9)$ near DC at low $f_c\/f_s$ (below). Wording, numbers
 and rationale are recorded in `docs/decisions.md`.]
 
 Rows 12–15 test the plug-in's integration with hosts (@sec:host). Each is run on the DSP core
@@ -106,14 +108,14 @@ change on a separate audio thread.
   ),
   caption: [Measured results, generated #ver.date from commit #raw(ver.commit) by
   `ORTHOGON_VERIFY_DIR=… cargo test --workspace` and `orthogon-tools verify-report`; SIMD level
-  #ver.simd_level. "Worst case" is the case with the largest ratio of measured value to limit.
+  #ver.simd_level. A "+" after the commit marks changes that were committed together with this report. "Worst case" is the case with the largest ratio of measured value to limit.
   Overall: #if ver.all_pass [all rows pass] else [*some rows fail*].],
 ) <tab:results>
 
-Row 7 fails in one of its 118 cases: $abs("LP" + "HP" - cal(P)) = 1.22 times 10^(-9)$ for the
-fourth-order pair at 15 Hz, 192 kHz, against $10^(-9)$. The residual comes from rounding the
-coefficients $a_1$, $a_2$ to `f64`: it scales as $epsilon_"mach" (f_s\/f_c)^2$ and remains when the
-realised coefficients are evaluated exactly. The engine never sums LP and HP; the in-phase
-property it relies on ($op("Im")("HP"\/cal(P)) = 0$) holds to $6.7 times 10^(-16)$. A change of
-criterion is proposed in `docs/decisions.md` (T4) and awaits the owner's decision; until then the
-criterion stands and the case is reported as failing.
+Row 7's sum identity is checked to $10^(-8)$ instead of the original $10^(-9)$ (T4, owner's
+decision). Rounding $a_1$, $a_2$ to `f64` perturbs the poles, and $"LP" + "HP" - cal(P)$ then deviates
+near DC by a term that scales as $epsilon_"mach" (f_s\/f_c)^2$: $1.22 times 10^(-9)$ for the
+fourth-order pair at 15 Hz, 192 kHz. Evaluating the realised coefficients in 60-digit arithmetic
+gives the same value, so it is a property of the coefficients, not of the evaluation. The engine
+never sums LP and HP; the in-phase property it relies on ($op("Im")("HP"\/cal(P)) = 0$) holds for
+any rounded coefficients, measured $6.7 times 10^(-16)$, and keeps its $10^(-9)$ criterion.

@@ -4,7 +4,8 @@
 //! For the sections the zero-latency engine uses (bilinear, prewarped, cascaded — never
 //! expanded): fourth order `|LP + HP − P|` and `|Im(HP/P)|`, second order `|LP − HP − P|` and
 //! `|Im(−HP/P)|`, on a dense logarithmic grid; and the fourth-order responses against the
-//! reference vectors (scipy).
+//! reference vectors (scipy). Criterion as changed by T4 (`docs/decisions.md`): the in-phase
+//! identity to 1e-9, the sum identity to 1e-8 (coefficient rounding near DC).
 
 mod common;
 
@@ -12,6 +13,9 @@ use common::verify::Row;
 use orthogon_dsp::iir::sections::{lr2_response, lr4_response};
 use serde_json::Value;
 use std::f64::consts::PI;
+
+/// Limit for the sum identities (T4; originally 1e-9).
+const SUM_LIMIT: f64 = 1e-8;
 
 #[test]
 fn row07_lr_identities() {
@@ -23,7 +27,7 @@ fn row07_lr_identities() {
         "fc ∈ {5, 15, 30, 100, 250, 1000, 2000} Hz, fs ∈ {44.1, 48, 96, 192} kHz, 20 000 \
          log-spaced points from 1 Hz to 0.999·fs/2: LR4 |LP + HP − P| and |Im(HP/P)|, LR2 \
          |LP − HP − P| and |Im(−HP/P)|; LR4 at 30 Hz, 48 kHz against scipy",
-        "≤ 1e-9",
+        "|Im(HP/P)| ≤ 1e-9 and |LP ± HP − P| ≤ 1e-8 (T4); against scipy ≤ 1e-9",
         "",
     );
     for fs in [44_100.0f64, 48_000.0, 96_000.0, 192_000.0] {
@@ -41,9 +45,9 @@ fn row07_lr_identities() {
                 im2 = im2.max((-hp / p).im.abs()).max((lp / p).im.abs());
             }
             let tag = format!("{} kHz, fc {fc} Hz", fs / 1000.0);
-            row.case(format!("LR4 {tag}: |LP + HP − P|"), sum4, 1e-9);
+            row.case(format!("LR4 {tag}: |LP + HP − P|"), sum4, SUM_LIMIT);
             row.case(format!("LR4 {tag}: |Im(HP/P)|"), im4, 1e-9);
-            row.case(format!("LR2 {tag}: |LP − HP − P|"), sum2, 1e-9);
+            row.case(format!("LR2 {tag}: |LP − HP − P|"), sum2, SUM_LIMIT);
             row.case(format!("LR2 {tag}: |Im(−HP/P)|"), im2, 1e-9);
         }
     }

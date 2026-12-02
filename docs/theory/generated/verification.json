@@ -1,7 +1,7 @@
 {
-  "all_pass": false,
-  "commit": "1076fb8",
-  "date": "2026-12-01",
+  "all_pass": true,
+  "commit": "d2694c4+",
+  "date": "2026-12-02",
   "rows": [
     {
       "cases": [
@@ -8625,7 +8625,7 @@
       "cases": [
         {
           "config": "LR4 44.1 kHz, fc 5 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 4.1127938261722053e-10,
           "pass": true
         },
@@ -8637,7 +8637,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 5 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.08254562088053e-16,
           "pass": true
         },
@@ -8649,7 +8649,7 @@
         },
         {
           "config": "LR4 44.1 kHz, fc 15 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 4.3834521398246976e-11,
           "pass": true
         },
@@ -8661,7 +8661,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 15 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.882055243408597e-16,
           "pass": true
         },
@@ -8673,7 +8673,7 @@
         },
         {
           "config": "LR4 44.1 kHz, fc 30 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 3.874778096014e-12,
           "pass": true
         },
@@ -8685,7 +8685,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 30 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.894497640785698e-16,
           "pass": true
         },
@@ -8697,7 +8697,7 @@
         },
         {
           "config": "LR4 44.1 kHz, fc 100 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.1539079669027489e-12,
           "pass": true
         },
@@ -8709,7 +8709,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 100 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.95090418262362e-16,
           "pass": true
         },
@@ -8721,7 +8721,7 @@
         },
         {
           "config": "LR4 44.1 kHz, fc 250 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.153315729344202e-14,
           "pass": true
         },
@@ -8733,7 +8733,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 250 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.908848018021073e-16,
           "pass": true
         },
@@ -8745,7 +8745,7 @@
         },
         {
           "config": "LR4 44.1 kHz, fc 1000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.107298207085408e-15,
           "pass": true
         },
@@ -8757,7 +8757,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 1000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.850462293418877e-16,
           "pass": true
         },
@@ -8769,7 +8769,7 @@
         },
         {
           "config": "LR4 44.1 kHz, fc 2000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.1514383065176238e-15,
           "pass": true
         },
@@ -8781,7 +8781,7 @@
         },
         {
           "config": "LR2 44.1 kHz, fc 2000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.882394039786704e-16,
           "pass": true
         },
@@ -8793,7 +8793,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 5 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.4392868596586343e-10,
           "pass": true
         },
@@ -8805,7 +8805,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 5 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.88185195937854e-16,
           "pass": true
         },
@@ -8817,7 +8817,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 15 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.9018763244706473e-11,
           "pass": true
         },
@@ -8829,7 +8829,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 15 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.989550626504553e-16,
           "pass": true
         },
@@ -8841,7 +8841,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 30 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.678799202407515e-13,
           "pass": true
         },
@@ -8853,7 +8853,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 30 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.920730087951354e-16,
           "pass": true
         },
@@ -8865,7 +8865,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 100 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 6.640264134868282e-13,
           "pass": true
         },
@@ -8877,7 +8877,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 100 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.894497640785698e-16,
           "pass": true
         },
@@ -8889,7 +8889,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 250 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 9.716809715462787e-14,
           "pass": true
         },
@@ -8901,7 +8901,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 250 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.899114524108741e-16,
           "pass": true
         },
@@ -8913,7 +8913,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 1000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.6775500402385546e-15,
           "pass": true
         },
@@ -8925,7 +8925,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 1000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.021666937153402e-16,
           "pass": true
         },
@@ -8937,7 +8937,7 @@
         },
         {
           "config": "LR4 48 kHz, fc 2000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.3414875847488985e-15,
           "pass": true
         },
@@ -8949,7 +8949,7 @@
         },
         {
           "config": "LR2 48 kHz, fc 2000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 5.79553433516819e-16,
           "pass": true
         },
@@ -8961,7 +8961,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 5 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 6.41305843943779e-10,
           "pass": true
         },
@@ -8973,7 +8973,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 5 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.893785163523515e-16,
           "pass": true
         },
@@ -8985,7 +8985,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 15 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.6282642009332768e-10,
           "pass": true
         },
@@ -8997,7 +8997,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 15 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 9.036560719766057e-16,
           "pass": true
         },
@@ -9009,7 +9009,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 30 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.9018704623512527e-11,
           "pass": true
         },
@@ -9021,7 +9021,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 30 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.252325904466732e-16,
           "pass": true
         },
@@ -9033,7 +9033,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 100 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.8658228450326023e-12,
           "pass": true
         },
@@ -9045,7 +9045,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 100 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.1121782877960056e-15,
           "pass": true
         },
@@ -9057,7 +9057,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 250 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.790791072631357e-13,
           "pass": true
         },
@@ -9069,7 +9069,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 250 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.08254562088053e-16,
           "pass": true
         },
@@ -9081,7 +9081,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 1000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.1226306902351464e-14,
           "pass": true
         },
@@ -9093,7 +9093,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 1000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.95090418262362e-16,
           "pass": true
         },
@@ -9105,7 +9105,7 @@
         },
         {
           "config": "LR4 96 kHz, fc 2000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.6184557666721354e-15,
           "pass": true
         },
@@ -9117,7 +9117,7 @@
         },
         {
           "config": "LR2 96 kHz, fc 2000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.776515945702113e-16,
           "pass": true
         },
@@ -9129,7 +9129,7 @@
         },
         {
           "config": "LR4 192 kHz, fc 5 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 3.5888192627994743e-10,
           "pass": true
         },
@@ -9141,7 +9141,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 5 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.88412275885676e-16,
           "pass": true
         },
@@ -9153,9 +9153,9 @@
         },
         {
           "config": "LR4 192 kHz, fc 15 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.224788952850484e-9,
-          "pass": false
+          "pass": true
         },
         {
           "config": "LR4 192 kHz, fc 15 Hz: |Im(HP/P)|",
@@ -9165,7 +9165,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 15 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.989550626504553e-16,
           "pass": true
         },
@@ -9177,7 +9177,7 @@
         },
         {
           "config": "LR4 192 kHz, fc 30 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.6282643458724175e-10,
           "pass": true
         },
@@ -9189,7 +9189,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 30 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.899114524108741e-16,
           "pass": true
         },
@@ -9201,7 +9201,7 @@
         },
         {
           "config": "LR4 192 kHz, fc 100 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 2.5843712128292238e-11,
           "pass": true
         },
@@ -9213,7 +9213,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 100 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.920730087951354e-16,
           "pass": true
         },
@@ -9225,7 +9225,7 @@
         },
         {
           "config": "LR4 192 kHz, fc 250 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 7.530794864920447e-13,
           "pass": true
         },
@@ -9237,7 +9237,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 250 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.0053497077208614e-15,
           "pass": true
         },
@@ -9249,7 +9249,7 @@
         },
         {
           "config": "LR4 192 kHz, fc 1000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 9.712576692814131e-14,
           "pass": true
         },
@@ -9261,7 +9261,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 1000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.882868333007365e-16,
           "pass": true
         },
@@ -9273,7 +9273,7 @@
         },
         {
           "config": "LR4 192 kHz, fc 2000 Hz: |LP + HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 1.1188630228279524e-14,
           "pass": true
         },
@@ -9285,7 +9285,7 @@
         },
         {
           "config": "LR2 192 kHz, fc 2000 Hz: |LP − HP − P|",
-          "limit": 1e-9,
+          "limit": 1e-8,
           "measured": 8.920730087951354e-16,
           "pass": true
         },
@@ -9332,20 +9332,20 @@
           "pass": true
         }
       ],
-      "criterion": "≤ 1e-9",
+      "criterion": "|Im(HP/P)| ≤ 1e-9 and |LP ± HP − P| ≤ 1e-8 (T4); against scipy ≤ 1e-9",
       "engine": "IIR",
       "id": "row07_lr",
       "n_cases": 118,
-      "n_failed": 1,
+      "n_failed": 0,
       "property": "Linkwitz–Riley identities",
       "row": 7,
       "test": "fc ∈ {5, 15, 30, 100, 250, 1000, 2000} Hz, fs ∈ {44.1, 48, 96, 192} kHz, 20 000 log-spaced points from 1 Hz to 0.999·fs/2: LR4 |LP + HP − P| and |Im(HP/P)|, LR2 |LP − HP − P| and |Im(−HP/P)|; LR4 at 30 Hz, 48 kHz against scipy",
       "unit": "",
       "worst": {
         "config": "LR4 192 kHz, fc 15 Hz: |LP + HP − P|",
-        "limit": 1e-9,
+        "limit": 1e-8,
         "measured": 1.224788952850484e-9,
-        "pass": false
+        "pass": true
       }
     },
     {

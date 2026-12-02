@@ -122,8 +122,16 @@ call's position is a later sub-block of the same host buffer.]
 Bypass is latency-compensated: it crossfades over 20 ms to the reference path with the output
 gain ramped to 0 dB. In the linear-phase engine the reference path is the delay $z^(-(D+B))$, so
 the bypassed output is the input, delayed by exactly the reported latency, and the latency never
-changes. In the zero-latency engine it is the all-pass $U P$, as in reference mode, which keeps a
-bypassed track phase-aligned with companion tracks in reference mode. The bypass parameter is flagged as the host's bypass control.
+changes. In the zero-latency engine it is the all-pass $U P$, as in reference mode.
+
+#decision[In the zero-latency engine, Orthogon's own bypass is phase-aligned with the processed
+signal, not the untouched input: it outputs the input through the all-pass $U P$ that the mid
+path and every companion track in reference mode also pass through. Switching it therefore changes
+only the widening, never the phase relation to the rest of the mix. A host bypass that takes the
+plug-in out of the signal path (for example disabling the effect slot) gives the untouched input;
+the latency is zero either way. The Bypass parameter is flagged as the VST3 bypass parameter, so
+hosts that drive it from their own bypass button get the phase-aligned bypass. The editor's
+bypass tooltip states this.]
 
 === Saved state and parameter IDs
 
