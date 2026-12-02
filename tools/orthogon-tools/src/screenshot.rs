@@ -5,7 +5,8 @@
 //! sampling, egui's own anti-aliasing by feathered edges).
 
 use egui::epaint::{ClippedPrimitive, ImageData, Primitive, TextureId};
-use orthogon_plugin::params::{EngineChoice, OrthogonParams};
+use orthogon_plugin::params::OrthogonParams;
+use orthogon_plugin::presets::{self, Library, Musical};
 use orthogon_plugin::preview::{Headless, Host};
 use orthogon_plugin::telemetry;
 use std::collections::HashMap;
@@ -174,6 +175,7 @@ struct Shot {
     scale: f32,
     setup: fn(&OrthogonParams),
     advanced: bool,
+    preset_list: bool,
 }
 
 fn set<P: nice_plug::prelude::Param>(p: &P, v: P::Plain) {
@@ -187,34 +189,47 @@ fn set<P: nice_plug::prelude::Param>(p: &P, v: P::Plain) {
 /// Renders the editor screenshots into `dir`.
 pub fn run(dir: &Path) {
     std::fs::create_dir_all(dir).expect("create output directory");
+    // Sample user presets in a temporary folder (the real per-user folder is not touched).
+    let library_dir = std::env::temp_dir().join("orthogon-screenshot-presets");
+    let _ = std::fs::remove_dir_all(&library_dir);
+    let library = Library::new(&library_dir);
+    let wide = Musical {
+        width: 90.0,
+        level_law: 0.75,
+        ..Musical::default()
+    };
+    library
+        .save("My kick-safe sub", &presets::factory()[1].values)
+        .expect("sample preset");
+    library.save("Wide 808", &wide).expect("sample preset");
     let shots = [
         Shot {
             name: "editor-100",
             scale: 1.0,
             setup: |_| {},
             advanced: false,
+            preset_list: false,
         },
         Shot {
             name: "editor-200",
             scale: 2.0,
             setup: |_| {},
             advanced: false,
+            preset_list: false,
         },
         Shot {
             name: "editor-focus-advanced-100",
             scale: 1.0,
             setup: |p| set(&p.focus, true),
             advanced: true,
+            preset_list: false,
         },
         Shot {
-            name: "editor-zero-latency-150",
-            scale: 1.5,
-            setup: |p| {
-                set(&p.engine, EngineChoice::ZeroLatency);
-                set(&p.focus, true);
-                set(&p.width, 70.0);
-            },
-            advanced: true,
+            name: "editor-presets-100",
+            scale: 1.0,
+            setup: |_| {},
+            advanced: false,
+            preset_list: true,
         },
     ];
     for shot in shots {
@@ -227,8 +242,12 @@ pub fn run(dir: &Path) {
         let (tap, feed) = telemetry::channel();
         let mut host = Host::new(params.clone(), tap, 48_000.0);
         let mut ui = Headless::new(params.clone(), feed);
+        ui.state_mut().set_library(library.clone());
         if shot.advanced {
             ui.state_mut().toggle_advanced();
+        }
+        if shot.preset_list {
+            ui.state_mut().open_preset_list();
         }
         host.run_offline(1.5);
         let mut textures = HashMap::new();
@@ -253,4 +272,5 @@ pub fn run(dir: &Path) {
         write_png(&path, &img);
         println!("wrote {} ({w} x {h})", path.display());
     }
+    let _ = std::fs::remove_dir_all(&library_dir);
 }

@@ -138,7 +138,7 @@ bypass tooltip states this.]
 Hosts store parameter values under string IDs (`width`, `level_law`, …); the VST3 parameter
 numbers are hashes of them. The IDs and the enum variant IDs are frozen by a test and
 never change once released. Every saved state carries an integer format version
-(`state_version`, currently 1). Before a state is applied, a migration chain upgrades it one
+(`state_version`, currently 2). Before a state is applied, a migration chain upgrades it one
 version at a time, so a project saved by any release loads in any later one:
 
 - a change that alters what a saved value means (a new range, mapping or algorithm, or a new
@@ -148,4 +148,14 @@ version at a time, so a project saved by any release loads in any later one:
 - a state from a newer release loads as far as it can (unknown parameters are ignored) and
   keeps its version.
 
-A golden version-1 state file is part of the test suite (row 15).
+A golden version-1 state file is part of the test suite (row 15). Version 2 made zero latency
+the default engine; its migration gives a version-1 state without an engine entry (saved before
+that parameter existed) the linear-phase engine it was processed with. Independently of the
+version, the listening aids of the monitor (mono, side) are reset to stereo whenever a state is
+loaded.
+
+The editor's presets are separate from the saved state: they hold only the musical settings
+(width, level law, phase rotation, orientation, keep input side, output, focus band, source), so
+loading one never changes the latency or a companion track's reference mode. Factory presets are
+built in; user presets are versioned JSON files in the user's documents folder, read and written
+by the editor, never by the audio thread.

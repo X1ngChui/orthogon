@@ -70,7 +70,7 @@ fn frozen_variants() -> Vec<Variants> {
 }
 
 /// Persisted (non-parameter) fields. Append only.
-const FROZEN_FIELDS: &[&str] = &["state_version", "ui_scale"];
+const FROZEN_FIELDS: &[&str] = &["state_version", "ui_scale", "preset"];
 
 fn kind(p: &ParamPtr) -> &'static str {
     match p {
@@ -107,6 +107,9 @@ fn enum_variant_ids_are_frozen() {
 fn persisted_field_keys_are_frozen() {
     let params = OrthogonParams::default();
     let fields = params.serialize_fields();
+    // The saved state lists the keys sorted; the frozen list is in order of addition.
     let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
-    assert_eq!(keys, FROZEN_FIELDS);
+    let mut frozen = FROZEN_FIELDS.to_vec();
+    frozen.sort_unstable();
+    assert_eq!(keys, frozen);
 }

@@ -11,9 +11,15 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Scope samples kept in the queue (about 0.7 s at the scope rate).
 const SCOPE_CAPACITY: usize = 8192;
-/// Rate at which output samples are sent to the scope, in Hz (the content of interest is below
-/// a few hundred hertz).
+/// Nominal rate at which output samples are sent to the scope, in Hz (the content of interest is
+/// below a few hundred hertz).
 pub const SCOPE_RATE_HZ: f64 = 12_000.0;
+
+/// Every how many output samples one is sent to the scope at `sample_rate`; the scope's rate
+/// is `sample_rate / scope_step(sample_rate)`.
+pub fn scope_step(sample_rate: f64) -> usize {
+    (sample_rate / SCOPE_RATE_HZ).round().max(1.0) as usize
+}
 /// Time constant of the measured correlation, in seconds.
 const CORRELATION_SECONDS: f64 = 0.3;
 
@@ -57,7 +63,7 @@ pub fn channel() -> (Tap, Feed) {
             status: status_tx,
             sent: None,
             sums: [0.0; 3],
-            phase: 0.0,
+            phase: 0,
         },
         Feed {
             shared,
@@ -78,8 +84,8 @@ pub struct Tap {
     sent: Option<Status>,
     /// Exponentially weighted sums `Σ L·R`, `Σ L²`, `Σ R²`.
     sums: [f64; 3],
-    /// Scope decimation phase, in output samples.
-    phase: f64,
+    /// Scope decimation phase: output samples until the next one is sent.
+    phase: usize,
 }
 
 impl Tap {
@@ -121,15 +127,15 @@ impl Tap {
             .store(corr.to_bits(), Ordering::Relaxed);
 
         if self.shared.open.load(Ordering::Relaxed) {
-            let step = (sample_rate / SCOPE_RATE_HZ).max(1.0);
-            while self.phase < n as f64 {
-                let i = self.phase as usize;
+            let step = scope_step(sample_rate);
+            let mut i = self.phase;
+            while i < n {
                 if self.scope.push([left[i], right[i]]).is_err() {
                     break;
                 }
-                self.phase += step;
+                i += step;
             }
-            self.phase = (self.phase - n as f64).max(0.0);
+            self.phase = i.saturating_sub(n);
         }
     }
 

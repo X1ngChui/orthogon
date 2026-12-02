@@ -230,11 +230,13 @@ impl Instance {
     }
 
     /// The parameter with this display name.
-    pub fn param(&self, name: &str) -> ParamInfo {
+    /// The parameter with the frozen string ID `id` (display names may change; IDs do not).
+    pub fn param(&self, id: &str) -> ParamInfo {
+        let hash = param_hash(id);
         self.params()
             .into_iter()
-            .find(|p| p.name == name)
-            .unwrap_or_else(|| panic!("no parameter named {name}"))
+            .find(|p| p.id == hash)
+            .unwrap_or_else(|| panic!("no parameter with ID {id}"))
     }
 
     /// Current value of a parameter in the host's units.
@@ -453,4 +455,13 @@ impl Rng {
         z ^= z >> 31;
         (z % n as u64) as usize
     }
+}
+
+/// nice-plug 0.4.2's VST3/CLAP parameter number: a 31-bit hash of the string ID.
+pub fn param_hash(id: &str) -> u32 {
+    let mut hash: u32 = 0;
+    for c in id.bytes() {
+        hash = hash.wrapping_mul(31).wrapping_add(u32::from(c));
+    }
+    hash & !(1 << 31)
 }

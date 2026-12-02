@@ -120,9 +120,9 @@ impl Meters {
     }
 }
 
-/// Correlation bar from −1 to +1: the measured value as a bar from 0, the theoretical `cos θ`
-/// as a tick.
-pub fn correlation_bar(ui: &Ui, rect: Rect, measured: Option<f32>, theory: f32) {
+/// Correlation of the output from −1 to +1, as a bar from 0. Clearly negative values (below
+/// −0.1, where the mono sum starts to lose level) are shown in red.
+pub fn correlation_bar(ui: &Ui, rect: Rect, measured: Option<f32>) {
     let p = ui.painter();
     p.rect_filled(rect, 3.0, TRACK);
     let x_of = |c: f32| rect.left() + (c.clamp(-1.0, 1.0) + 1.0) / 2.0 * rect.width();
@@ -130,24 +130,23 @@ pub fn correlation_bar(ui: &Ui, rect: Rect, measured: Option<f32>, theory: f32) 
     if let Some(m) = measured {
         let xm = x_of(m);
         let fill = Rect::from_x_y_ranges(x0.min(xm)..=x0.max(xm), rect.y_range());
-        p.rect_filled(fill, 2.0, if m < 0.0 { RED } else { ACCENT });
+        p.rect_filled(fill, 2.0, if m < -0.1 { RED } else { ACCENT });
     }
     let xc = p.round_to_pixel_center(x0);
-    p.vline(xc, rect.y_range(), Stroke::new(1.0, theme::fade(TEXT, 0.3)));
-    // Theoretical value: a small triangle above the bar.
-    let xt = x_of(theory);
-    let tip = pos2(xt, rect.top() - 1.0);
-    p.add(egui::Shape::convex_polygon(
-        vec![tip, tip + vec2(-4.0, -6.0), tip + vec2(4.0, -6.0)],
-        TEXT,
-        Stroke::NONE,
-    ));
-    for (c, t) in [(-1.0, "\u{2212}1"), (0.0, "0"), (1.0, "+1")] {
+    p.vline(
+        xc,
+        rect.top() - 3.0..=rect.bottom() + 3.0,
+        Stroke::new(1.0, theme::fade(TEXT, 0.35)),
+    );
+    for (c, t, align) in [
+        (-1.0, "\u{2212}1", Align2::RIGHT_CENTER),
+        (1.0, "+1", Align2::LEFT_CENTER),
+    ] {
         p.text(
-            pos2(x_of(c), rect.bottom() + 4.0),
-            Align2::CENTER_TOP,
+            pos2(x_of(c) + 6.0 * c, rect.center().y),
+            align,
             t,
-            theme::font(8.5),
+            theme::font(9.0),
             TEXT_FAINT,
         );
     }

@@ -13,13 +13,15 @@
 //!   editor tests);
 //! * [`designer`] – the worker thread that designs kernel sets;
 //! * [`transport`] – when playback changes require clearing the state;
-//! * [`state`] – saved-state versioning and migration.
+//! * [`state`] – saved-state versioning and migration;
+//! * [`presets`] – factory and user presets.
 
 pub mod brand;
 pub mod designer;
 pub mod editor;
 pub mod engine;
 pub mod params;
+pub mod presets;
 pub mod preview;
 pub mod state;
 pub mod telemetry;
@@ -87,6 +89,7 @@ impl Plugin for Orthogon {
     }
 
     fn filter_state(state: &mut PluginState) {
+        state::reset_listening_aids(state);
         match state::migrate(state) {
             Migrated::Current => {}
             Migrated::From(v) => nice_log!(

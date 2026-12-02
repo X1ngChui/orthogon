@@ -10,7 +10,7 @@
 use super::theme::{self, ACCENT, COOL, GRID, LINE, TEXT, TEXT_DIM, TEXT_FAINT};
 use super::widgets::Env;
 use crate::params::{EngineChoice, OrthogonParams};
-use egui::{Align2, Color32, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use nice_plug::prelude::{FloatParam, Param};
 use orthogon_dsp::design::{FocusSpec, HilbertDesign, antisymmetric_amplitude};
 use orthogon_dsp::iir::sections::Profile;
@@ -224,19 +224,14 @@ impl Plot {
         p.add(Shape::mesh(mesh));
         p.add(Shape::line(pts, Stroke::new(2.0, ACCENT)));
 
-        // Handles: accuracy edge, focus edges.
-        let fe_new = edge_handle(
-            ui,
-            env,
-            rect,
-            edge_param,
-            edge_id,
-            fe,
-            "fe",
-            COOL,
-            "Accuracy edge: drag to set the lowest frequency processed accurately.",
-        );
-        let _ = fe_new;
+        // The hatched region: hover help (the region also drags the accuracy edge).
+        let fade_region = ui.interact(hatch, ui.scope_id().with("fade-region"), Sense::hover());
+        env.hover_help(&fade_region, HELP_FADE);
+
+        // Handles: accuracy edge, focus edges; the focus frequencies go in the strip above the
+        // plot, so they never cross the curve.
+        edge_handle(ui, env, rect, edge_param, edge_id, fe);
+        let mut labels: Vec<(f32, String, bool)> = Vec::new();
         if s.focus.is_on() {
             if params.focus_low_on.value() {
                 let hi = if params.focus_high_on.value() {
@@ -244,7 +239,7 @@ impl Plot {
                 } else {
                     f64::INFINITY
                 };
-                handle(
+                labels.push(handle(
                     ui,
                     env,
                     rect,
@@ -254,8 +249,7 @@ impl Plot {
                     15.0,
                     hi.min(200.0),
                     &self.curve,
-                    "Focus low edge: drag to move.",
-                );
+                ));
             }
             if params.focus_high_on.value() {
                 let lo = if params.focus_low_on.value() {
@@ -263,7 +257,7 @@ impl Plot {
                 } else {
                     0.0
                 };
-                handle(
+                labels.push(handle(
                     ui,
                     env,
                     rect,
@@ -273,16 +267,34 @@ impl Plot {
                     lo.max(60.0),
                     2000.0,
                     &self.curve,
-                    "Focus high edge: drag to move.",
-                );
+                ));
             }
         }
-        let _ = TEXT;
+        // Keep the two labels apart (at least 44 points between centres) and inside the plot.
+        if labels.len() == 2 && labels[1].0 - labels[0].0 < 44.0 {
+            let mid = 0.5 * (labels[0].0 + labels[1].0);
+            labels[0].0 = mid - 22.0;
+            labels[1].0 = mid + 22.0;
+        }
+        for (x, text, hot) in labels {
+            let x = x.clamp(rect.left() + 20.0, rect.right() - 20.0);
+            ui.painter().text(
+                pos2(x, rect.top() - 8.0),
+                Align2::CENTER_CENTER,
+                text,
+                theme::font_medium(10.0),
+                if hot { TEXT } else { TEXT_DIM },
+            );
+        }
     }
 }
 
-/// Draggable vertical line for the accuracy edge.
-#[allow(clippy::too_many_arguments)]
+/// Hover help of the hatched low-frequency region.
+const HELP_FADE: &str = "Below this frequency the effect fades out. Drag the edge (or set \
+    \u{201c}Accurate down to\u{201d} under Advanced) to move it; lower values add latency in \
+    phase-exact mode.";
+
+/// Draggable vertical line at the accuracy edge (no label; see [`HELP_FADE`]).
 fn edge_handle(
     ui: &mut Ui,
     env: &mut Env<'_>,
@@ -290,16 +302,11 @@ fn edge_handle(
     param: &FloatParam,
     id: &'static str,
     f: f64,
-    label: &str,
-    color: Color32,
-    help: &'static str,
-) -> f64 {
+) {
     let x = x_of(rect, f);
     let hit = Rect::from_x_y_ranges(x - 5.0..=x + 5.0, rect.y_range());
     let response = ui.interact(hit, ui.scope_id().with(("edge", id)), Sense::drag());
-    if response.hovered() || response.dragged() {
-        env.help = Some(help);
-    }
+    env.hover_help(&response, HELP_FADE);
     if response.drag_started() {
         env.setter.begin_set_parameter(param);
     }
@@ -320,22 +327,15 @@ fn edge_handle(
     p.vline(
         x,
         rect.y_range(),
-        Stroke::new(if hot { 1.5 } else { 1.0 }, theme::fade(color, 0.7)),
-    );
-    p.text(
-        pos2(x + 4.0, rect.top() + 2.0),
-        Align2::LEFT_TOP,
-        format!("{label} {:.0} Hz", param.value()),
-        theme::font_medium(9.5),
-        if hot { TEXT } else { theme::fade(color, 0.9) },
+        Stroke::new(if hot { 1.5 } else { 1.0 }, theme::fade(COOL, 0.7)),
     );
     if env.updating == Some(id) {
         ui.ctx().request_repaint();
     }
-    f
 }
 
-/// Draggable focus-edge handle on the curve.
+/// Draggable focus-edge handle on the curve. Returns its label (x, text, hovered) for the
+/// strip above the plot.
 #[allow(clippy::too_many_arguments)]
 fn handle(
     ui: &mut Ui,
@@ -347,8 +347,7 @@ fn handle(
     min: f64,
     max: f64,
     curve: &[(f64, f64)],
-    help: &'static str,
-) {
+) -> (f32, String, bool) {
     let x = x_of(rect, f);
     let v = curve
         .iter()
@@ -357,9 +356,7 @@ fn handle(
     let center = pos2(x, y_of(rect, v));
     let hit = Rect::from_center_size(center, vec2(18.0, 18.0));
     let response = ui.interact(hit, ui.scope_id().with(("handle", id)), Sense::drag());
-    if response.hovered() || response.dragged() {
-        env.help = Some(help);
-    }
+    env.hover_help(&response, crate::params::description(id));
     if response.drag_started() {
         env.setter.begin_set_parameter(param);
     }
@@ -381,18 +378,18 @@ fn handle(
         if hot { 6.5 } else { 5.5 },
         Stroke::new(2.0, ACCENT),
     );
-    let text = param.normalized_value_to_string(param.unmodulated_normalized_value(), true);
-    let pos = center + vec2(0.0, -16.0);
-    p.text(
-        pos,
-        Align2::CENTER_BOTTOM,
-        text,
-        theme::font_medium(10.0),
-        if hot { TEXT } else { TEXT_DIM },
+    // A faint guide from the handle up to its label.
+    let gx = p.round_to_pixel_center(x);
+    p.vline(
+        gx,
+        rect.top()..=center.y - 7.0,
+        Stroke::new(1.0, theme::fade(ACCENT, if hot { 0.5 } else { 0.22 })),
     );
     if env.updating == Some(id) {
         let a = 0.45 + 0.35 * (env.time * 7.5).sin() as f32;
         p.circle_stroke(center, 10.0, Stroke::new(1.5, theme::fade(ACCENT, a)));
         ui.ctx().request_repaint();
     }
+    let text = param.normalized_value_to_string(param.unmodulated_normalized_value(), true);
+    (x, text, hot)
 }

@@ -26,13 +26,17 @@ nice-plug.workspace = true
 nice-plug-egui.workspace = true
 egui.workspace = true
 rtrb.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+
+# The user's Documents folder (presets), from the Windows known-folder API.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_UI_Shell", "Win32_System_Com", "Win32_Foundation"] }
 
 [dev-dependencies]
 # The test suite drives the plug-in through the CLAP entry point (test builds only).
 orthogon-plugin = { path = ".", features = ["clap-test-host"] }
 clap-sys.workspace = true
-serde.workspace = true
 # Test builds abort on any allocation inside the process callback (debug assertions are on in
 # the test profile).
 nice-plug = { workspace = true, features = ["assert_process_allocs"] }

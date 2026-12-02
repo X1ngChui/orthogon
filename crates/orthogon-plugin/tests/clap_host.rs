@@ -24,19 +24,19 @@ fn design(settings: &Settings) -> FirKernelSet {
 fn automation(inst: &Instance) -> Vec<(usize, u32, f64)> {
     let id = |name: &str| inst.param(name).id;
     let mut v = vec![
-        (5_000, id("Width"), 0.35),
-        (5_000, id("Level law"), 0.5),
-        (12_345, id("Mono phase"), 0.75),
-        (20_000, id("Orientation"), 1.0),
-        (26_789, id("Keep input side"), 0.0),
-        (33_333, id("Output gain"), 0.5),
-        (40_000, id("Width"), 1.0),
-        (47_000, id("Bypass"), 1.0),
-        (52_100, id("Level law"), 1.0),
-        (60_000, id("Bypass"), 0.0),
-        (70_001, id("Orientation"), 0.0),
-        (70_001, id("Mono phase"), 0.5),
-        (85_000, id("Keep input side"), 1.0),
+        (5_000, id("width"), 0.35),
+        (5_000, id("level_law"), 0.5),
+        (12_345, id("mono_phase"), 0.75),
+        (20_000, id("orientation"), 1.0),
+        (26_789, id("keep_side"), 0.0),
+        (33_333, id("output_gain"), 0.5),
+        (40_000, id("width"), 1.0),
+        (47_000, id("bypass"), 1.0),
+        (52_100, id("level_law"), 1.0),
+        (60_000, id("bypass"), 0.0),
+        (70_001, id("orientation"), 0.0),
+        (70_001, id("mono_phase"), 0.5),
+        (85_000, id("keep_side"), 1.0),
     ];
     v.sort_by_key(|e| e.0);
     v
@@ -54,9 +54,7 @@ enum Split {
 fn run(l: &[f32], r: &[f32], split: Split, automate: bool, iir: bool) -> (Vec<f32>, Vec<f32>) {
     let n = l.len();
     let mut inst = Instance::new();
-    if iir {
-        assert!(inst.load(&zero_latency_state()));
-    }
+    assert!(inst.load(&engine_state(iir)));
     inst.activate(FS, n as u32);
     let events = if automate {
         automation(&inst)
@@ -172,25 +170,26 @@ fn row13_clap_reports_latency_and_tail() {
         "plug-in",
         "Latency and tail reporting",
         "The plug-in through its CLAP entry point at 48 kHz: reported latency and tail (after a \
-         process call) against the kernel set's D + B and (P + 2)·B, for the defaults and for a \
+         process call) against the kernel set's D + B and (P + 2)·B, for the linear-phase defaults and for a \
          loaded state with fe = 15 Hz, 0.01 dB; then silent input for the reported tail after a \
          noise burst",
         "reported = expected; 0 non-zero samples after the tail",
         "samples",
     );
     let mut inst = Instance::new();
+    assert!(inst.load(&engine_state(false)));
     inst.activate(FS, 8192);
-    let set = design(&Settings::default());
+    let set = design(&linear_phase_settings());
     let burst = noise(4096, 9, 0.8);
     let mut o = (vec![0.0; 4096], vec![0.0; 4096]);
     inst.process(&burst, &burst, &mut o.0, &mut o.1, &[], None);
     row.case(
-        "defaults: |reported latency − (D + B)|",
+        "linear-phase defaults: |reported latency − (D + B)|",
         (inst.latency() as f64 - set.latency() as f64).abs(),
         0.0,
     );
     row.case(
-        "defaults: |reported tail − (P + 2)·B|",
+        "linear-phase defaults: |reported tail − (P + 2)·B|",
         (inst.tail() as f64 - set.tail() as f64).abs(),
         0.0,
     );
@@ -208,7 +207,7 @@ fn row13_clap_reports_latency_and_tail() {
         .filter(|v| **v != 0.0)
         .count();
     row.case(
-        "defaults: non-zero samples after the tail",
+        "linear-phase defaults: non-zero samples after the tail",
         late as f64,
         0.0,
     );
@@ -217,15 +216,16 @@ fn row13_clap_reports_latency_and_tail() {
     let settings = Settings {
         fir_edge_hz: 15.0,
         fir_tolerance: FirTolerance::Db0p01,
-        ..Settings::default()
+        ..linear_phase_settings()
     };
     let set = design(&settings);
     let state = golden_state(
         &[
             ("fir_edge", r#"{"f32":15.0}"#),
             ("fir_tolerance", r#"{"string":"0.01db"}"#),
+            ("engine", r#"{"string":"linear-phase"}"#),
         ],
-        Some(1),
+        Some(orthogon_plugin::state::STATE_VERSION),
     );
     let mut inst = Instance::new();
     assert!(inst.load(&state));
@@ -270,7 +270,29 @@ fn row13_clap_reports_latency_and_tail() {
 
 /// Default state with the zero-latency engine selected.
 fn zero_latency_state() -> Vec<u8> {
-    golden_state(&[("engine", r#"{"string":"zero-latency"}"#)], Some(1))
+    engine_state(true)
+}
+
+/// Default state with the given engine selected explicitly (zero latency is the default since
+/// decision D40).
+fn engine_state(zero_latency: bool) -> Vec<u8> {
+    let engine = if zero_latency {
+        r#"{"string":"zero-latency"}"#
+    } else {
+        r#"{"string":"linear-phase"}"#
+    };
+    golden_state(
+        &[("engine", engine)],
+        Some(orthogon_plugin::state::STATE_VERSION),
+    )
+}
+
+/// Settings with the linear-phase engine (otherwise defaults).
+fn linear_phase_settings() -> Settings {
+    Settings {
+        engine: orthogon_dsp::Engine::LinearPhase,
+        ..Settings::default()
+    }
 }
 
 /// Feeds noise while playing, then applies `event` and feeds silence; returns the number of
@@ -278,9 +300,7 @@ fn zero_latency_state() -> Vec<u8> {
 /// zero-latency engine, whose stale audio would be its filters' ringing).
 fn after_event(event: &str, iir: bool) -> usize {
     let mut inst = Instance::new();
-    if iir {
-        assert!(inst.load(&zero_latency_state()));
-    }
+    assert!(inst.load(&engine_state(iir)));
     inst.activate(FS, 4096);
     let block = 500; // 48 blocks per 0.5 s loop
     let loop_end = 24_000usize;
@@ -420,7 +440,7 @@ const DEFAULT_PARAMS: &[(&str, &str)] = &[
     ("output_gain", r#"{"f32":0.0}"#),
     ("source", r#"{"string":"mid"}"#),
     ("width", r#"{"f32":100.0}"#),
-    ("engine", r#"{"string":"linear-phase"}"#),
+    ("engine", r#"{"string":"zero-latency"}"#),
     ("iir_edge", r#"{"f32":10.0}"#),
     ("iir_auto_order", r#"{"bool":true}"#),
     ("iir_order", r#"{"i32":12}"#),
@@ -429,15 +449,6 @@ const DEFAULT_PARAMS: &[(&str, &str)] = &[
 /// Parses the JSON part of a saved state.
 fn json(state: &[u8]) -> serde_json::Value {
     serde_json::from_slice(&state[8..]).expect("state is JSON after the length prefix")
-}
-
-/// nice-plug 0.4.2's VST3/CLAP parameter number: a 31-bit hash of the string ID.
-fn param_hash(id: &str) -> u32 {
-    let mut hash: u32 = 0;
-    for c in id.bytes() {
-        hash = hash.wrapping_mul(31).wrapping_add(u32::from(c));
-    }
-    hash & !(1 << 31)
 }
 
 #[test]
@@ -463,15 +474,36 @@ fn row15_saved_state_is_versioned_and_stable() {
     let inst = Instance::new();
     assert!(inst.load(&with_length(&golden)));
     let saved = json(&inst.save());
+    // The golden state monitors Mono, a listening aid that loads as Stereo (decision D41).
     let mismatches = golden_json["params"]
         .as_object()
         .unwrap()
         .iter()
-        .filter(|(k, v)| saved["params"][k.as_str()] != **v)
+        .filter(|(k, v)| {
+            let expected = if k.as_str() == "monitor" {
+                serde_json::json!({"string": "stereo"})
+            } else {
+                (*v).clone()
+            };
+            saved["params"][k.as_str()] != expected
+        })
         .count();
+    assert_eq!(
+        golden_json["params"]["monitor"],
+        serde_json::json!({"string": "mono"})
+    );
     row.case(
         "golden v1 state: parameters not restored",
         mismatches as f64,
+        0.0,
+    );
+    // Saved before the engine parameter existed (M2): migrated to the linear-phase engine,
+    // although zero latency is the default now (decision D40).
+    row.case(
+        "golden v1 state (no engine entry): engine is not linear phase",
+        f64::from(u8::from(
+            saved["params"]["engine"] != serde_json::json!({"string": "linear-phase"}),
+        )),
         0.0,
     );
     row.case(
@@ -525,6 +557,30 @@ fn row15_saved_state_is_versioned_and_stable() {
         0.0,
     );
 
+    // (c3) Listening aids are not restored: Mono and Side load as Stereo; Phase match
+    // (Reference) is a working setting and is kept (decision D41).
+    for (saved_mode, expected) in [
+        ("mono", "stereo"),
+        ("side", "stereo"),
+        ("reference", "reference"),
+    ] {
+        let value = format!(r#"{{"string":"{saved_mode}"}}"#);
+        let state = golden_state(
+            &[("monitor", value.as_str())],
+            Some(orthogon_plugin::state::STATE_VERSION),
+        );
+        let inst = Instance::new();
+        assert!(inst.load(&state));
+        row.case(
+            format!("state with monitor {saved_mode}: loaded monitor is not {expected}"),
+            f64::from(u8::from(
+                json(&inst.save())["params"]["monitor"]
+                    != serde_json::json!({ "string": expected }),
+            )),
+            0.0,
+        );
+    }
+
     // (d) A newer version with an unknown parameter.
     let newer = golden_state(
         &[
@@ -574,18 +630,18 @@ fn structural_changes_on_the_audio_thread_do_not_allocate() {
     let mut inst = Instance::new();
     inst.activate(FS, 1024);
     let structural: Vec<(u32, u32)> = [
-        ("Engine", 1),
-        ("Accuracy edge (zero latency)", 0),
-        ("IIR order auto", 1),
-        ("IIR order", 10),
-        ("Accuracy edge (linear phase)", 0),
-        ("FIR tolerance", 3),
-        ("Focus", 1),
-        ("Focus low edge", 0),
-        ("Focus high edge", 0),
-        ("Focus slope", 1),
-        ("Source", 2),
-        ("Monitor", 3),
+        ("engine", 1),
+        ("iir_edge", 0),
+        ("iir_auto_order", 1),
+        ("iir_order", 10),
+        ("fir_edge", 0),
+        ("fir_tolerance", 3),
+        ("focus", 1),
+        ("focus_low", 0),
+        ("focus_high", 0),
+        ("focus_slope", 1),
+        ("source", 2),
+        ("monitor", 3),
     ]
     .iter()
     .map(|&(name, steps)| (inst.param(name).id, steps))

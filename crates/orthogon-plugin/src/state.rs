@@ -16,10 +16,15 @@
 //! * A state from a newer release is loaded as far as it can be (unknown parameters are ignored)
 //!   and keeps its version number.
 
+use nice_plug::plugin::ParamValue;
 use nice_plug::prelude::PluginState;
 
 /// Current saved-state format version.
-pub const STATE_VERSION: u32 = 1;
+///
+/// * 1 – first release format (M2, M3).
+/// * 2 – the default engine became zero latency (decision D40); version-1 states without an
+///   `engine` entry were saved before that parameter existed, i.e. with the linear-phase engine.
+pub const STATE_VERSION: u32 = 2;
 
 /// Key of the version number in [`PluginState::fields`].
 pub const VERSION_KEY: &str = "state_version";
@@ -28,7 +33,30 @@ pub const VERSION_KEY: &str = "state_version";
 pub type Migration = fn(&mut PluginState);
 
 /// `MIGRATIONS[i]` upgrades version `i + 1` to `i + 2`; its length is `STATE_VERSION − 1`.
-pub const MIGRATIONS: &[Migration] = &[];
+pub const MIGRATIONS: &[Migration] = &[v1_to_v2];
+
+/// Version 1 → 2: a state without an `engine` entry predates the engine parameter (M2) and was
+/// processed by the linear-phase engine; keep it, although the default is now zero latency.
+fn v1_to_v2(state: &mut PluginState) {
+    state
+        .params
+        .entry("engine".to_string())
+        .or_insert_with(|| ParamValue::String("linear-phase".to_string()));
+}
+
+/// Applied to every loaded state after migration: the listening aids of the monitor (Mono,
+/// Side) return to Stereo, so a project never opens in an audition mode (decision D41). The
+/// Reference mode ("Phase match") is a working setting of companion tracks and is kept.
+/// Returns whether the state was changed.
+pub fn reset_listening_aids(state: &mut PluginState) -> bool {
+    match state.params.get_mut("monitor") {
+        Some(ParamValue::String(m)) if m == "mono" || m == "side" => {
+            *m = "stereo".to_string();
+            true
+        }
+        _ => false,
+    }
+}
 
 const _: () = assert!(MIGRATIONS.len() == STATE_VERSION as usize - 1);
 
@@ -85,7 +113,6 @@ pub fn migrate_with(state: &mut PluginState, migrations: &[Migration], current: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nice_plug::plugin::ParamValue;
     use std::collections::BTreeMap;
 
     fn state(version: Option<u32>, width: f32) -> PluginState {
@@ -157,9 +184,52 @@ mod tests {
 
     #[test]
     fn current_version_round_trip() {
-        let mut s = state(None, 60.0);
+        let mut s = state(Some(STATE_VERSION), 60.0);
         assert_eq!(migrate(&mut s), Migrated::Current);
         assert_eq!(saved_version(&s), STATE_VERSION);
         assert_eq!(width(&s, "width"), 60.0);
+        assert!(
+            !s.params.contains_key("engine"),
+            "current states are not rewritten"
+        );
+    }
+
+    fn engine(s: &PluginState) -> Option<&str> {
+        match s.params.get("engine") {
+            Some(ParamValue::String(e)) => Some(e),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn version_1_without_engine_keeps_linear_phase() {
+        let mut s = state(Some(1), 60.0);
+        assert_eq!(migrate(&mut s), Migrated::From(1));
+        assert_eq!(engine(&s), Some("linear-phase"));
+
+        let mut s = state(Some(1), 60.0);
+        s.params
+            .insert("engine".into(), ParamValue::String("zero-latency".into()));
+        migrate(&mut s);
+        assert_eq!(engine(&s), Some("zero-latency"), "a saved engine is kept");
+    }
+
+    #[test]
+    fn listening_aids_reset_but_phase_match_is_kept() {
+        for (saved, loaded) in [
+            ("mono", "stereo"),
+            ("side", "stereo"),
+            ("stereo", "stereo"),
+            ("reference", "reference"),
+        ] {
+            let mut s = state(Some(STATE_VERSION), 60.0);
+            s.params
+                .insert("monitor".into(), ParamValue::String(saved.into()));
+            reset_listening_aids(&mut s);
+            assert!(
+                matches!(s.params.get("monitor"), Some(ParamValue::String(m)) if m == loaded),
+                "{saved} should load as {loaded}"
+            );
+        }
     }
 }
