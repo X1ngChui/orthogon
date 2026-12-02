@@ -1,15 +1,17 @@
 # FL Studio smoke test
 
-Result 2026-12-02: all checks passed (owner, VST3).
+M5 validation: run all checks 1–19 with the build from commit `f6910d7` (main, M4) or later, in the editor (not FL Studio's generic parameter view).
 
-Checks 1–10 were run for M2 with FL Studio's generic parameter view; parameter names and IDs have changed since (D45, D52). Checks 11–19 cover the editor (M4) and are part of the M5 validation.
+- M2 result (2026-12-02, checks 1–10, generic parameter view): all passed. Since then the parameter names and IDs, the saved-state format and the editor changed (D45, D49–D53), so checks 1–10 are run again.
+- M5 result: *pending*.
 
 Projects saved with builds before the first release do not restore their Orthogon settings (D52: the parameter IDs were renamed and the saved-state format reset); start the M5 checks with a new project.
 
 ## Setup
 
 1. Build the bundle: `cargo run --release -p orthogon-tools -- bundle`.
-2. Copy `target/bundled/Orthogon.vst3` (a folder) to `C:\Program Files\Common Files\VST3`.
+2. Close FL Studio. Delete any older `Orthogon.vst3` in `C:\Program Files\Common Files\VST3`, then
+   copy `target/bundled/Orthogon.vst3` (a folder) there.
 3. FL Studio: *Options → Manage plugins → Find installed plugins*. Orthogon by Zinc should appear
    as a VST3 effect.
 4. Make a pattern with a sustained bass note (40–80 Hz, e.g. a sine or 3xOsc), route it to a
@@ -27,7 +29,7 @@ Projects saved with builds before the first release do not restore their Orthogo
 | 6 | Loop the pattern with a note held across the loop point. | No gap or dropout at the loop point. |
 | 7 | While playing, click elsewhere in the playlist/pattern (jump). Stop, then play. | No old audio leaks out after the jump or at play start. |
 | 8 | Set the audio buffer very small (e.g. 64 or less) and large (e.g. 2048) in *Options → Audio settings*. | No crackles or behaviour change. |
-| 9 | Save the project with non-default settings, close FL Studio, reopen the project. | All Orthogon settings restored. |
+| 9 | Save the project with non-default settings (including Low reach and the editor size), close FL Studio, reopen the project. | All Orthogon settings restored, and the same latency in the Advanced drawer. |
 | 10 | Export to WAV with a bass note ending at the very end of the song. | The note's end is not cut off. |
 
 Please report the FL Studio version and, for any failed check, what you heard or saw.
